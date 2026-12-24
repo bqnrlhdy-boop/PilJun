@@ -235,6 +235,117 @@ export function normalizeSintaRank(value: unknown): SintaRank | null {
   return null;
 }
 
+/** Alias nama kolom URL yang umum dipakai pada ekspor CSV / SINTA / Excel. */
+export const URL_FIELD_ALIASES = {
+  websiteUrl: [
+    'websiteUrl',
+    'website_url',
+    'website',
+    'web',
+    'websiteJurnal',
+    'website_jurnal',
+    'webJurnal',
+    'web_jurnal',
+    'linkWebsite',
+    'link_website',
+    'urlWebsite',
+    'url_website',
+    'linkJurnal',
+    'link_jurnal',
+    'urlJurnal',
+    'url_jurnal',
+    'ojsUrl',
+    'ojs_url',
+    'ojs',
+    'homepage',
+    'url',
+    'link',
+  ],
+  sintaUrl: [
+    'sintaUrl',
+    'sinta_url',
+    'sintaLink',
+    'sinta_link',
+    'linkSinta',
+    'link_sinta',
+    'urlSinta',
+    'url_sinta',
+    'profilSinta',
+    'profil_sinta',
+    'profileSinta',
+    'profile_sinta',
+    'sintaProfile',
+    'sinta_profile',
+    'sinta',
+  ],
+  templateUrl: [
+    'templateUrl',
+    'template_url',
+    'templateLink',
+    'template_link',
+    'linkTemplate',
+    'link_template',
+    'urlTemplate',
+    'url_template',
+    'templateNaskah',
+    'template_naskah',
+    'linkTemplateNaskah',
+    'link_template_naskah',
+    'manuscriptTemplate',
+    'manuscript_template',
+    'template',
+  ],
+} as const;
+
+const PLACEHOLDER_URL_VALUES = new Set([
+  '-',
+  '—',
+  '–',
+  'n/a',
+  'na',
+  'null',
+  'none',
+  'nil',
+  'tidak ada',
+  'belum ada',
+  'belum tersedia',
+  'belum diverifikasi',
+]);
+
+/**
+ * Normalisasi URL:
+ * - Kosong / placeholder ("-", "N/A", "null") -> null
+ * - Skema protokol-relatif ("//...") -> "https://..."
+ * - Domain tanpa protokol ("sinta.kemdikbud.go.id/...") -> "https://..."
+ * - Skema berbahaya (javascript:, data:, dll.) dibiarkan apa adanya agar ditolak validasi.
+ */
+export function normalizeUrl(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (PLACEHOLDER_URL_VALUES.has(trimmed.toLowerCase())) return null;
+  if (/^(javascript|data|vbscript|file|mailto):/i.test(trimmed)) return trimmed;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (trimmed.startsWith('//')) return `https:${trimmed}`;
+  if (!/\s/.test(trimmed) && /^[a-z0-9-]+(\.[a-z0-9-]+)+([/?#:].*)?$/i.test(trimmed)) {
+    return `https://${trimmed}`;
+  }
+  return trimmed;
+}
+
+export function isSafeHttpUrl(url: string | null | undefined): url is string {
+  if (!url) return false;
+  return FIELD_PATTERNS.url.test(url.trim());
+}
+
+function normalizeHeaderKey(header: string): string {
+  return header
+    .replace(/^\uFEFF/, '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_-]+/g, '');
+}
+
 export function normalizeTextKey(raw: string | null | undefined): string {
   return (raw ?? '')
     .trim()
@@ -429,9 +540,9 @@ export function sanitizeJournalPayload(input: JournalInput): JournalInput {
   const edEmail = emptyToNull(input.editorEmail);
   const edPhone = emptyToNull(input.editorPhone);
   const apcNote = emptyToNull(input.apcNote);
-  const webUrl = emptyToNull(input.websiteUrl);
-  const sintaUrl = emptyToNull(input.sintaUrl);
-  const tplUrl = emptyToNull(input.templateUrl);
+  const webUrl = normalizeUrl(input.websiteUrl);
+  const sintaUrl = normalizeUrl(input.sintaUrl);
+  const tplUrl = normalizeUrl(input.templateUrl);
   const verifDate = emptyToNull(input.lastVerifiedAt);
 
   return {
@@ -614,6 +725,14 @@ export function parseCsvToJournals(csvText: string): {
   }
 
   const headers = rows[0].map((h) => h.trim());
+  const normalizedHeaderMap = new Map<string, number>();
+  headers.forEach((h, i) => {
+    const key = normalizeHeaderKey(h);
+    if (key && !normalizedHeaderMap.has(key)) {
+      normalizedHeaderMap.set(key, i);
+    }
+  });
+
   const missingRequired = REQUIRED_CSV_COLUMNS.filter((col) => !headers.includes(col));
   if (missingRequired.length > 0) {
     return {
@@ -626,6 +745,21 @@ export function parseCsvToJournals(csvText: string): {
   const getCell = (row: string[], col: string) => {
     const idx = indexOf(col);
     return idx >= 0 && idx < row.length ? row[idx].trim() : '';
+  };
+  const getCellWithAliases = (row: string[], aliases: readonly string[]) => {
+    for (const alias of aliases) {
+      const exactIdx = headers.indexOf(alias);
+      if (exactIdx >= 0 && exactIdx < row.length) {
+        const val = row[exactIdx].trim();
+        if (val !== '') return val;
+      }
+      const normIdx = normalizedHeaderMap.get(normalizeHeaderKey(alias));
+      if (normIdx !== undefined && normIdx < row.length) {
+        const val = row[normIdx].trim();
+        if (val !== '') return val;
+      }
+    }
+    return '';
   };
 
   const items: CsvParsedItem[] = rows.slice(1).map((row, idx) => {
@@ -808,9 +942,9 @@ export function parseCsvToJournals(csvText: string): {
       apcAmount,
       apcCurrency,
       apcNote: emptyToNull(getCell(row, 'apcNote')),
-      websiteUrl: emptyToNull(getCell(row, 'websiteUrl')),
-      sintaUrl: emptyToNull(getCell(row, 'sintaUrl')),
-      templateUrl: emptyToNull(getCell(row, 'templateUrl')),
+      websiteUrl: normalizeUrl(getCellWithAliases(row, URL_FIELD_ALIASES.websiteUrl)),
+      sintaUrl: normalizeUrl(getCellWithAliases(row, URL_FIELD_ALIASES.sintaUrl)),
+      templateUrl: normalizeUrl(getCellWithAliases(row, URL_FIELD_ALIASES.templateUrl)),
       lastVerifiedAt: emptyToNull(getCell(row, 'lastVerifiedAt')),
       isSample,
     };

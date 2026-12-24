@@ -176,7 +176,7 @@ export function JournalFormModal({
     };
 
     const sanitized = sanitizeJournalPayload(candidate);
-    const validationErrors = validateJournalInput(candidate);
+    const validationErrors = validateJournalInput(sanitized);
     if (apcMode === 'paid' && (apcAmountText.trim() === '' || Number.isNaN(parsedApc))) {
       validationErrors.unshift(
         'Masukkan nominal APC yang valid atau pilih status Belum diverifikasi / Gratis.',
@@ -534,7 +534,8 @@ export function JournalFormModal({
                   URL Website Jurnal
                 </label>
                 <input
-                  type="url"
+                  type="text"
+                  inputMode="url"
                   maxLength={FIELD_LIMITS.urlMax}
                   value={form.websiteUrl ?? ''}
                   onChange={(e) => setForm({ ...form, websiteUrl: emptyToNull(e.target.value) })}
@@ -548,7 +549,8 @@ export function JournalFormModal({
                   URL Profil SINTA
                 </label>
                 <input
-                  type="url"
+                  type="text"
+                  inputMode="url"
                   maxLength={FIELD_LIMITS.urlMax}
                   value={form.sintaUrl ?? ''}
                   onChange={(e) => setForm({ ...form, sintaUrl: emptyToNull(e.target.value) })}
@@ -562,7 +564,8 @@ export function JournalFormModal({
                   URL Template Naskah
                 </label>
                 <input
-                  type="url"
+                  type="text"
+                  inputMode="url"
                   maxLength={FIELD_LIMITS.urlMax}
                   value={form.templateUrl ?? ''}
                   onChange={(e) => setForm({ ...form, templateUrl: emptyToNull(e.target.value) })}

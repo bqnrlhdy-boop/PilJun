@@ -6,6 +6,8 @@ import {
   formatDateId,
   formatFrequency,
   formatMonths,
+  isSafeHttpUrl,
+  normalizeUrl,
 } from '../lib/journalUtils';
 import { MAX_COMPARE_ITEMS, UNVERIFIED_LABEL, type JournalRecord } from '../types/journal';
 import { AccreditationWarning, SampleLabel, SintaBadge } from './SintaBadge';
@@ -173,10 +175,11 @@ export function CompareView({
     },
     {
       label: 'Website Jurnal',
-      render: (j) =>
-        j.websiteUrl ? (
+      render: (j) => {
+        const safeUrl = normalizeUrl(j.websiteUrl);
+        return isSafeHttpUrl(safeUrl) ? (
           <a
-            href={j.websiteUrl}
+            href={safeUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1 text-xs font-medium text-[#13315c] hover:text-[#0f2942] hover:underline whitespace-nowrap"
@@ -186,14 +189,16 @@ export function CompareView({
           </a>
         ) : (
           <span className="text-xs text-slate-500">{UNVERIFIED_LABEL}</span>
-        ),
+        );
+      },
     },
     {
       label: 'Profil SINTA',
-      render: (j) =>
-        j.sintaUrl ? (
+      render: (j) => {
+        const safeUrl = normalizeUrl(j.sintaUrl);
+        return isSafeHttpUrl(safeUrl) ? (
           <a
-            href={j.sintaUrl}
+            href={safeUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1 text-xs font-medium text-[#13315c] hover:text-[#0f2942] hover:underline whitespace-nowrap"
@@ -203,14 +208,16 @@ export function CompareView({
           </a>
         ) : (
           <span className="text-xs text-slate-500">{UNVERIFIED_LABEL}</span>
-        ),
+        );
+      },
     },
     {
       label: 'Template Naskah',
-      render: (j) =>
-        j.templateUrl ? (
+      render: (j) => {
+        const safeUrl = normalizeUrl(j.templateUrl);
+        return isSafeHttpUrl(safeUrl) ? (
           <a
-            href={j.templateUrl}
+            href={safeUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1 text-xs font-medium text-[#13315c] hover:text-[#0f2942] hover:underline whitespace-nowrap"
@@ -220,7 +227,8 @@ export function CompareView({
           </a>
         ) : (
           <span className="text-xs text-slate-500">{UNVERIFIED_LABEL}</span>
-        ),
+        );
+      },
     },
     {
       label: 'Terakhir Diverifikasi',

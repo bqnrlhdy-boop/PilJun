@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Bookmark,
   ChevronRight,
+  ExternalLink,
   GitCompareArrows,
   Mail,
   RotateCcw,
@@ -31,8 +32,10 @@ import {
   formatFrequency,
   formatMonths,
   getApcSortValue,
+  isSafeHttpUrl,
   matchesApcRange,
   normalizeSintaRank,
+  normalizeUrl,
 } from './lib/journalUtils';
 import { checkAdminAccess, fetchJournals } from './services/journalService';
 import {
@@ -65,6 +68,22 @@ function readStoredFavorites(): string[] {
   } catch {
     return [];
   }
+}
+
+function getValidJournalLinks(journal: Pick<JournalRecord, 'websiteUrl' | 'sintaUrl' | 'templateUrl'>) {
+  const candidates = [
+    { label: 'Website', raw: journal.websiteUrl },
+    { label: 'SINTA', raw: journal.sintaUrl },
+    { label: 'Template', raw: journal.templateUrl },
+  ];
+  const valid: Array<{ label: string; url: string }> = [];
+  for (const item of candidates) {
+    const normalized = normalizeUrl(item.raw);
+    if (isSafeHttpUrl(normalized)) {
+      valid.push({ label: item.label, url: normalized });
+    }
+  }
+  return valid;
 }
 
 export default function App() {
@@ -775,6 +794,40 @@ export default function App() {
                                     e-ISSN: {j.eIssn || UNVERIFIED_LABEL}
                                   </span>
                                 </p>
+                                {(() => {
+                                  const links = getValidJournalLinks(j);
+                                  return (
+                                    <div
+                                      className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs"
+                                      onClick={(e) => e.stopPropagation()}
+                                    >
+                                      {links.length > 0 ? (
+                                        links.map((link, idx) => (
+                                          <span key={link.label} className="inline-flex items-center gap-2">
+                                            {idx > 0 && (
+                                              <span aria-hidden="true" className="text-slate-300">
+                                                ·
+                                              </span>
+                                            )}
+                                            <a
+                                              href={link.url}
+                                              target="_blank"
+                                              rel="noopener noreferrer"
+                                              className="inline-flex items-center gap-1 font-medium text-[#13315c] hover:text-[#0f2942] hover:underline whitespace-nowrap"
+                                            >
+                                              {link.label}
+                                              <ExternalLink className="w-3 h-3" />
+                                            </a>
+                                          </span>
+                                        ))
+                                      ) : (
+                                        <span className="text-slate-500">
+                                          Tautan: {UNVERIFIED_LABEL}
+                                        </span>
+                                      )}
+                                    </div>
+                                  );
+                                })()}
                               </td>
 
                               <td className="py-4 px-4 align-top whitespace-nowrap">
@@ -953,6 +1006,39 @@ export default function App() {
                                 validUntil={j.accreditationValidUntil}
                                 compact
                               />
+                            </dd>
+                          </div>
+                          <div className="col-span-2">
+                            <dt className="text-slate-500 mb-0.5">Tautan</dt>
+                            <dd className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                              {(() => {
+                                const links = getValidJournalLinks(j);
+                                if (links.length === 0) {
+                                  return (
+                                    <span className="text-slate-500 font-normal">
+                                      {UNVERIFIED_LABEL}
+                                    </span>
+                                  );
+                                }
+                                return links.map((link, idx) => (
+                                  <span key={link.label} className="inline-flex items-center gap-2">
+                                    {idx > 0 && (
+                                      <span aria-hidden="true" className="text-slate-300">
+                                        ·
+                                      </span>
+                                    )}
+                                    <a
+                                      href={link.url}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1 font-medium text-[#13315c] hover:text-[#0f2942] hover:underline whitespace-nowrap"
+                                    >
+                                      {link.label}
+                                      <ExternalLink className="w-3 h-3" />
+                                    </a>
+                                  </span>
+                                ));
+                              })()}
                             </dd>
                           </div>
                         </dl>

@@ -26,10 +26,13 @@ import { db, handleFirestoreError, isQuotaExceededError } from '../lib/firebase'
 import {
   buildDedupKey,
   emptyToNull,
+  isSafeHttpUrl,
   normalizeEIssn,
   normalizeSintaRank,
+  normalizeUrl,
   sanitizeJournalPayload,
   stripUndefined,
+  URL_FIELD_ALIASES,
   validateJournalInput,
   type CsvParsedItem,
 } from '../lib/journalUtils';
@@ -67,6 +70,33 @@ const OPTIONAL_STRING_FIELDS = [
 function generateSafeId(prefix = 'jrn'): string {
   const raw = `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
   return raw.replace(/[^a-zA-Z0-9_-]/g, '');
+}
+
+function normalizeFieldKey(key: string): string {
+  return key.trim().toLowerCase().replace(/[\s_-]+/g, '');
+}
+
+function pickFirstUrl(data: Record<string, unknown>, keys: readonly string[]): string | null {
+  for (const key of keys) {
+    const candidate = normalizeUrl(data[key]);
+    if (candidate && isSafeHttpUrl(candidate)) {
+      return candidate;
+    }
+  }
+  const normalizedData = new Map<string, unknown>();
+  for (const [k, v] of Object.entries(data)) {
+    const normKey = normalizeFieldKey(k);
+    if (normKey && !normalizedData.has(normKey)) {
+      normalizedData.set(normKey, v);
+    }
+  }
+  for (const key of keys) {
+    const candidate = normalizeUrl(normalizedData.get(normalizeFieldKey(key)));
+    if (candidate && isSafeHttpUrl(candidate)) {
+      return candidate;
+    }
+  }
+  return null;
 }
 
 function mapDocToJournal(id: string, data: Record<string, unknown>): JournalRecord {
@@ -117,9 +147,9 @@ function mapDocToJournal(id: string, data: Record<string, unknown>): JournalReco
     apcAmount,
     apcCurrency,
     apcNote: typeof data.apcNote === 'string' ? emptyToNull(data.apcNote) : null,
-    websiteUrl: typeof data.websiteUrl === 'string' ? emptyToNull(data.websiteUrl) : null,
-    sintaUrl: typeof data.sintaUrl === 'string' ? emptyToNull(data.sintaUrl) : null,
-    templateUrl: typeof data.templateUrl === 'string' ? emptyToNull(data.templateUrl) : null,
+    websiteUrl: pickFirstUrl(data, URL_FIELD_ALIASES.websiteUrl),
+    sintaUrl: pickFirstUrl(data, URL_FIELD_ALIASES.sintaUrl),
+    templateUrl: pickFirstUrl(data, URL_FIELD_ALIASES.templateUrl),
     lastVerifiedAt:
       typeof data.lastVerifiedAt === 'string' ? emptyToNull(data.lastVerifiedAt) : null,
     isSample: Boolean(data.isSample),

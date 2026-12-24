@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Database,
   Download,
+  ExternalLink,
   FileSpreadsheet,
   Lock,
   LogOut,
@@ -21,6 +22,8 @@ import {
   formatApc,
   formatDateId,
   getAccreditationInfo,
+  isSafeHttpUrl,
+  normalizeUrl,
   parseCsvToJournals,
   type CsvParsedItem,
 } from '../lib/journalUtils';
@@ -53,6 +56,22 @@ interface AdminPanelProps {
   onSignOut: () => Promise<void>;
   onRefresh: () => Promise<void>;
   onNotify: (message: string, tone?: 'success' | 'error') => void;
+}
+
+function getValidJournalLinks(journal: Pick<JournalInput, 'websiteUrl' | 'sintaUrl' | 'templateUrl'>) {
+  const candidates = [
+    { label: 'Website', raw: journal.websiteUrl },
+    { label: 'SINTA', raw: journal.sintaUrl },
+    { label: 'Template', raw: journal.templateUrl },
+  ];
+  const valid: Array<{ label: string; url: string }> = [];
+  for (const item of candidates) {
+    const normalized = normalizeUrl(item.raw);
+    if (isSafeHttpUrl(normalized)) {
+      valid.push({ label: item.label, url: normalized });
+    }
+  }
+  return valid;
 }
 
 export function AdminPanel({
@@ -522,12 +541,14 @@ export function AdminPanel({
                   <th className="p-3 font-semibold text-slate-600">Jenis / Bidang</th>
                   <th className="p-3 font-semibold text-slate-600">SINTA</th>
                   <th className="p-3 font-semibold text-slate-600">APC</th>
+                  <th className="p-3 font-semibold text-slate-600">Tautan</th>
                   <th className="p-3 font-semibold text-slate-600">Status Validasi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {csvPreview.map((item) => {
                   const apc = formatApc(item.data.apcAmount, item.data.apcCurrency);
+                  const links = getValidJournalLinks(item.data);
                   return (
                     <tr key={item.rowNumber}>
                       <td className="p-3 font-mono tabular-nums text-slate-500">
@@ -544,6 +565,32 @@ export function AdminPanel({
                         <SintaBadge rank={item.data.sintaRank} />
                       </td>
                       <td className="p-3 tabular-nums text-slate-600">{apc.primary}</td>
+                      <td className="p-3 whitespace-nowrap">
+                        {links.length > 0 ? (
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            {links.map((link, idx) => (
+                              <span key={link.label} className="inline-flex items-center gap-2">
+                                {idx > 0 && (
+                                  <span aria-hidden="true" className="text-slate-300">
+                                    ·
+                                  </span>
+                                )}
+                                <a
+                                  href={link.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 font-medium text-[#13315c] hover:text-[#0f2942] hover:underline"
+                                >
+                                  {link.label}
+                                  <ExternalLink className="w-3 h-3" />
+                                </a>
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-slate-500">{UNVERIFIED_LABEL}</span>
+                        )}
+                      </td>
                       <td className="p-3">
                         {item.issues.length === 0 ? (
                           <span className="text-emerald-700 font-medium">Siap diimpor</span>
@@ -604,6 +651,35 @@ export function AdminPanel({
                           {j.type} · {j.field}
                           {j.eIssn ? ` · ${j.eIssn}` : ` · ${UNVERIFIED_LABEL}`}
                         </p>
+                        {(() => {
+                          const links = getValidJournalLinks(j);
+                          return (
+                            <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                              {links.length > 0 ? (
+                                links.map((link, idx) => (
+                                  <span key={link.label} className="inline-flex items-center gap-2">
+                                    {idx > 0 && (
+                                      <span aria-hidden="true" className="text-slate-300">
+                                        ·
+                                      </span>
+                                    )}
+                                    <a
+                                      href={link.url}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1 font-medium text-[#13315c] hover:text-[#0f2942] hover:underline whitespace-nowrap"
+                                    >
+                                      {link.label}
+                                      <ExternalLink className="w-3 h-3" />
+                                    </a>
+                                  </span>
+                                ))
+                              ) : (
+                                <span className="text-slate-500">Tautan: {UNVERIFIED_LABEL}</span>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </td>
                       <td className="py-3.5 px-4">
                         <div className="space-y-1">

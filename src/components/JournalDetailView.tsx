@@ -18,6 +18,8 @@ import {
   formatFrequency,
   formatMonths,
   getAccreditationInfo,
+  isSafeHttpUrl,
+  normalizeUrl,
 } from '../lib/journalUtils';
 import { UNVERIFIED_LABEL, type JournalRecord } from '../types/journal';
 import { SampleLabel, SintaBadge } from './SintaBadge';
@@ -330,29 +332,33 @@ export function JournalDetailView({
                 { label: 'Website Jurnal', url: journal.websiteUrl },
                 { label: 'Profil SINTA', url: journal.sintaUrl },
                 { label: 'Template Naskah', url: journal.templateUrl },
-              ].map((item) => (
-                <div
-                  key={item.label}
-                  className="flex items-center justify-between gap-4 px-4 py-3.5 bg-white hover:bg-[#f8fafc] transition-colors"
-                >
-                  <span className="text-sm font-medium text-[#0f2942]">{item.label}</span>
-                  {item.url ? (
-                    <a
-                      href={item.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 text-sm font-medium text-[#13315c] hover:text-[#0f2942] hover:underline whitespace-nowrap"
-                    >
-                      Buka Tautan
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </a>
-                  ) : (
-                    <span className="text-xs text-slate-500 whitespace-nowrap">
-                      {UNVERIFIED_LABEL}
-                    </span>
-                  )}
-                </div>
-              ))}
+              ].map((item) => {
+                const safeUrl = normalizeUrl(item.url);
+                const validUrl = isSafeHttpUrl(safeUrl) ? safeUrl : null;
+                return (
+                  <div
+                    key={item.label}
+                    className="flex items-center justify-between gap-4 px-4 py-3.5 bg-white hover:bg-[#f8fafc] transition-colors"
+                  >
+                    <span className="text-sm font-medium text-[#0f2942]">{item.label}</span>
+                    {validUrl ? (
+                      <a
+                        href={validUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 text-sm font-medium text-[#13315c] hover:text-[#0f2942] hover:underline whitespace-nowrap"
+                      >
+                        Buka Tautan
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    ) : (
+                      <span className="text-xs text-slate-500 whitespace-nowrap">
+                        {UNVERIFIED_LABEL}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </section>
         </div>
