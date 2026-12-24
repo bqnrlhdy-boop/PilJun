@@ -16,7 +16,6 @@ import { AdminPanel } from './components/AdminPanel';
 import { CompareView } from './components/CompareView';
 import { JournalDetailView } from './components/JournalDetailView';
 import { AccreditationWarning, SampleLabel, SintaBadge } from './components/SintaBadge';
-import { SAMPLE_JOURNAL_RECORDS } from './data/sampleJournals';
 import {
   auth,
   firebaseInitError,
@@ -168,7 +167,7 @@ export default function App() {
         );
       } else {
         setLoadError(
-          'Koneksi ke Firestore sedang terkendala. Menampilkan 3 data CONTOH sementara.',
+          'Koneksi ke Firestore sedang terkendala. Silakan coba lagi beberapa saat.',
         );
       }
     } finally {
@@ -250,9 +249,7 @@ export default function App() {
     }
   };
 
-  // Always display 3 explicitly labeled CONTOH records when Firestore has no data yet or cannot be read
-  const showingSamplesOnly = firestoreJournals.length === 0;
-  const activeDataset = showingSamplesOnly ? SAMPLE_JOURNAL_RECORDS : firestoreJournals;
+  const activeDataset = firestoreJournals;
 
   const selectedJournal = useMemo(
     () => activeDataset.find((j) => j.id === selectedJournalId) ?? null,
@@ -574,19 +571,6 @@ export default function App() {
               </p>
             </section>
 
-            {/* Sample Data Transparency Banner */}
-            {showingSamplesOnly && (
-              <div className="flex items-start gap-3 p-4 rounded-xl border border-amber-200 bg-amber-50/75 text-amber-950 text-sm">
-                <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-                <div className="leading-relaxed">
-                  <p className="font-semibold">Menampilkan 3 Data CONTOH (Ilustrasi)</p>
-                  <p className="text-amber-900 mt-0.5">
-                    Basis data belum berisi jurnal terverifikasi. Data di bawah hanya contoh tampilan dan bukan jurnal, kontak, peringkat, maupun biaya asli.
-                  </p>
-                </div>
-              </div>
-            )}
-
             {/* Search & Filters */}
             <section className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4">
               <div className="flex flex-col sm:flex-row gap-3">
@@ -753,20 +737,36 @@ export default function App() {
               </div>
             )}
 
-            {/* States: Empty / Data (always show 3 CONTOH when Firestore empty or unreachable) */}
+            {/* States: Loading / Error / Empty / Data */}
             {filteredJournals.length === 0 ? (
               <div className="bg-white border border-slate-200 rounded-xl p-10 text-center space-y-3">
                 <h2 className="text-base font-semibold text-[#0f2942]">
-                  {activeTab === 'favorites'
-                    ? 'Belum ada jurnal favorit yang cocok'
-                    : 'Tidak ada jurnal yang sesuai filter'}
+                  {loading && firestoreJournals.length === 0
+                    ? 'Memuat katalog jurnal...'
+                    : loadError && firestoreJournals.length === 0
+                      ? quotaError
+                        ? 'Kuota harian Firestore tercapai'
+                        : 'Data jurnal belum dapat dimuat'
+                      : activeTab === 'favorites'
+                        ? 'Belum ada jurnal favorit yang cocok'
+                        : firestoreJournals.length === 0
+                          ? 'Belum ada data jurnal'
+                          : 'Tidak ada jurnal yang sesuai filter'}
                 </h2>
                 <p className="text-sm text-slate-600 max-w-md mx-auto">
-                  {activeTab === 'favorites'
-                    ? 'Simpan jurnal dari katalog menggunakan ikon penanda agar mudah diakses kembali.'
-                    : 'Coba ubah kata kunci pencarian atau reset filter untuk melihat semua jurnal.'}
+                  {loading && firestoreJournals.length === 0
+                    ? 'Sedang mengambil data jurnal terbaru dari Firebase Firestore.'
+                    : loadError && firestoreJournals.length === 0
+                      ? quotaError
+                        ? 'Data sementara tidak dapat ditampilkan karena batas kuota harian. Silakan kembali setelah kuota direset.'
+                        : 'Terjadi kendala saat mengambil data dari Firebase Firestore. Tekan "Coba Lagi" di atas untuk memuat ulang.'
+                      : activeTab === 'favorites'
+                        ? 'Simpan jurnal dari katalog menggunakan ikon penanda agar mudah diakses kembali.'
+                        : firestoreJournals.length === 0
+                          ? 'Saat ini belum ada jurnal yang tersimpan di basis data katalog.'
+                          : 'Coba ubah kata kunci pencarian atau reset filter untuk melihat semua jurnal.'}
                 </p>
-                {hasActiveFilters ? (
+                {hasActiveFilters && firestoreJournals.length > 0 ? (
                   <button
                     type="button"
                     onClick={resetFilters}
@@ -774,7 +774,7 @@ export default function App() {
                   >
                     Reset Filter
                   </button>
-                ) : activeTab === 'favorites' ? (
+                ) : activeTab === 'favorites' && firestoreJournals.length > 0 ? (
                   <button
                     type="button"
                     onClick={() => navigateTab('catalog')}
