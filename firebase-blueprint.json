@@ -1,0 +1,205 @@
+{
+  "entities": {
+    "Journal": {
+      "title": "Journal",
+      "description": "Data jurnal ilmiah publikasi penelitian atau pengabdian masyarakat bidang kesehatan.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 200,
+          "description": "Nama resmi jurnal (wajib)."
+        },
+        "publisher": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Nama penerbit atau institusi pengelola (opsional, null jika kosong)."
+        },
+        "eIssn": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^$|^[0-9]{4}-[0-9]{3}[0-9Xx]$",
+          "description": "Nomor e-ISSN jurnal (opsional, null jika belum diverifikasi)."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["Penelitian", "Pengabdian"],
+          "description": "Jenis jurnal publikasi (wajib)."
+        },
+        "field": {
+          "type": "string",
+          "enum": [
+            "Kesehatan Masyarakat",
+            "Keperawatan",
+            "Kebidanan",
+            "Gizi",
+            "Farmasi",
+            "Kesehatan Lingkungan",
+            "Kedokteran",
+            "Umum"
+          ],
+          "description": "Bidang keilmuan kesehatan utama (wajib)."
+        },
+        "sintaRank": {
+          "type": "integer",
+          "enum": [1, 2, 3, 4, 5, 6, null],
+          "description": "Peringkat akreditasi SINTA (1-6, wajib pada impor CSV) atau null jika belum diverifikasi."
+        },
+        "accreditationValidUntil": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^$|^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Tanggal berakhir masa berlaku akreditasi format YYYY-MM-DD (opsional, null jika kosong)."
+        },
+        "publicationFrequencyPerYear": {
+          "type": "integer",
+          "description": "Frekuensi terbit per tahun (1-24) atau null jika belum diverifikasi."
+        },
+        "publicationMonths": {
+          "type": "array",
+          "description": "Daftar bulan terbit dalam angka 1 sampai 12 (maksimal 12 elemen) atau null jika kosong."
+        },
+        "editorName": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Nama editor atau penanggung jawab redaksi resmi (opsional, null jika kosong)."
+        },
+        "editorEmail": {
+          "type": "string",
+          "maxLength": 160,
+          "pattern": "^$|^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$",
+          "description": "Alamat email redaksi resmi (opsional, null jika kosong)."
+        },
+        "editorPhone": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Nomor telepon atau WhatsApp resmi redaksi (opsional, null jika kosong)."
+        },
+        "apcAmount": {
+          "type": "number",
+          "description": "Nominal Article Processing Charge (APC). Gunakan null jika belum diverifikasi, 0 jika terverifikasi gratis."
+        },
+        "apcCurrency": {
+          "type": "string",
+          "enum": [null, "", "IDR", "USD"],
+          "description": "Mata uang APC (opsional, null jika kosong)."
+        },
+        "apcNote": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Keterangan biaya publikasi, misalnya gratis atau biaya submit (opsional, null jika kosong)."
+        },
+        "websiteUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "pattern": "^$|^https?://.+$",
+          "description": "Tautan website resmi jurnal (opsional, null jika kosong)."
+        },
+        "sintaUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "pattern": "^$|^https?://.+$",
+          "description": "Tautan profil SINTA jurnal (opsional, null jika kosong)."
+        },
+        "templateUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "pattern": "^$|^https?://.+$",
+          "description": "Tautan unduh template naskah (opsional, null jika kosong)."
+        },
+        "lastVerifiedAt": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^$|^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Tanggal data terakhir diverifikasi format YYYY-MM-DD (opsional, null jika kosong)."
+        },
+        "isSample": {
+          "type": "boolean",
+          "description": "Penanda apakah rekaman merupakan data contoh ilustrasi (wajib)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp saat data dibuat (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp saat data terakhir diperbarui."
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID admin yang membuat atau terakhir memperbarui data."
+        }
+      },
+      "required": [
+        "name",
+        "publisher",
+        "eIssn",
+        "type",
+        "field",
+        "sintaRank",
+        "accreditationValidUntil",
+        "publicationFrequencyPerYear",
+        "publicationMonths",
+        "editorName",
+        "editorEmail",
+        "editorPhone",
+        "apcAmount",
+        "apcCurrency",
+        "apcNote",
+        "websiteUrl",
+        "sintaUrl",
+        "templateUrl",
+        "lastVerifiedAt",
+        "isSample",
+        "createdAt",
+        "updatedAt",
+        "updatedBy"
+      ]
+    },
+    "Admin": {
+      "title": "Admin",
+      "description": "Daftar UID pengguna yang diberi hak admin tambahan untuk mengelola katalog jurnal.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID Firebase Auth milik admin."
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$",
+          "description": "Email admin terverifikasi."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Catatan peran admin."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp saat akses admin ditambahkan."
+        }
+      },
+      "required": ["uid", "email", "note", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/journals/{journalId}": {
+      "schema": { "$ref": "#/entities/Journal" },
+      "description": "Katalog publik jurnal kesehatan. Dapat dibaca oleh semua pengunjung, hanya dapat ditambah/diubah/dihapus oleh admin terverifikasi."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/Admin" },
+      "description": "Daftar hak akses admin. Hanya dapat dibaca oleh pemilik dokumen atau admin; hanya dapat ditulis oleh admin terverifikasi."
+    }
+  }
+}

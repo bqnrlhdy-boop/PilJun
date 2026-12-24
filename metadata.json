@@ -1,0 +1,6 @@
+{
+  "name": "Pilih Jurnal Kesehatan",
+  "description": "Katalog dan alat pembanding jurnal publikasi penelitian serta pengabdian masyarakat bidang kesehatan di Indonesia dengan filter SINTA, APC, periode terbit, favorit, dan panel admin.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

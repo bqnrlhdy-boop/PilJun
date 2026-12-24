@@ -1,0 +1,715 @@
+import type { User } from 'firebase/auth';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Database,
+  Download,
+  FileSpreadsheet,
+  Lock,
+  LogOut,
+  Pencil,
+  Plus,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
+import { useRef, useState, type ChangeEvent } from 'react';
+import {
+  buildCsvTemplate,
+  downloadTextFile,
+  exportJournalsToCsv,
+  formatApc,
+  formatDateId,
+  getAccreditationInfo,
+  parseCsvToJournals,
+  type CsvParsedItem,
+} from '../lib/journalUtils';
+import {
+  batchImportJournalsWithMerge,
+  createJournal,
+  deleteJournal,
+  seedSampleJournals,
+  updateJournal,
+} from '../services/journalService';
+import {
+  IMPORT_BATCH_SIZE,
+  REQUIRED_CSV_COLUMNS,
+  UNVERIFIED_LABEL,
+  type CsvImportProgress,
+  type CsvImportReport,
+  type JournalInput,
+  type JournalRecord,
+} from '../types/journal';
+import { JournalFormModal } from './JournalFormModal';
+import { AccreditationWarning, SampleLabel, SintaBadge } from './SintaBadge';
+
+interface AdminPanelProps {
+  user: User | null;
+  authReady: boolean;
+  isAdmin: boolean;
+  firebaseError?: string | null;
+  journals: JournalRecord[];
+  onSignIn: () => Promise<void>;
+  onSignOut: () => Promise<void>;
+  onRefresh: () => Promise<void>;
+  onNotify: (message: string, tone?: 'success' | 'error') => void;
+}
+
+export function AdminPanel({
+  user,
+  authReady,
+  isAdmin,
+  firebaseError,
+  journals,
+  onSignIn,
+  onSignOut,
+  onRefresh,
+  onNotify,
+}: AdminPanelProps) {
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingJournal, setEditingJournal] = useState<JournalRecord | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<JournalRecord | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [csvPreview, setCsvPreview] = useState<CsvParsedItem[] | null>(null);
+  const [csvHeaderError, setCsvHeaderError] = useState<string | null>(null);
+  const [importProgress, setImportProgress] = useState<CsvImportProgress | null>(null);
+  const [importReport, setImportReport] = useState<CsvImportReport | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  if (firebaseError) {
+    return (
+      <div className="max-w-lg mx-auto bg-white border border-red-200 rounded-xl p-8 text-center space-y-4">
+        <div className="mx-auto w-11 h-11 rounded-lg bg-red-50 text-red-700 flex items-center justify-center">
+          <AlertTriangle className="w-5 h-5" />
+        </div>
+        <div>
+          <h1 className="text-lg font-bold text-[#0f2a2e]">Koneksi Firebase Tidak Tersedia</h1>
+          <p className="text-sm text-[#4b6367] mt-2 leading-relaxed">{firebaseError}</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!authReady) {
+    return (
+      <div className="bg-white border border-[#d7e3e3] rounded-xl p-10 text-center text-sm text-[#4b6367]">
+        Memeriksa status masuk akun...
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="max-w-lg mx-auto bg-white border border-[#d7e3e3] rounded-xl p-8 text-center space-y-5">
+        <div className="mx-auto w-11 h-11 rounded-lg bg-teal-50 text-teal-700 flex items-center justify-center">
+          <Lock className="w-5 h-5" />
+        </div>
+        <div>
+          <h1 className="text-xl font-bold text-[#0f2a2e]">Panel Admin</h1>
+          <p className="text-sm text-[#4b6367] mt-2 leading-relaxed">
+            Hanya admin terverifikasi yang dapat menambah, mengubah, menghapus, serta mengimpor data jurnal ke Firebase Firestore.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onSignIn}
+          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-teal-700 hover:bg-teal-800 rounded-lg transition-colors cursor-pointer min-h-[44px]"
+        >
+          Masuk dengan Akun Google Admin
+        </button>
+      </div>
+    );
+  }
+
+  if (!isAdmin) {
+    return (
+      <div className="max-w-lg mx-auto bg-white border border-[#d7e3e3] rounded-xl p-8 text-center space-y-4">
+        <div className="mx-auto w-11 h-11 rounded-lg bg-amber-50 text-amber-800 flex items-center justify-center">
+          <AlertTriangle className="w-5 h-5" />
+        </div>
+        <div>
+          <h1 className="text-lg font-bold text-[#0f2a2e]">Akses Admin Diperlukan</h1>
+          <p className="text-sm text-[#4b6367] mt-2 leading-relaxed">
+            Akun <span className="font-medium text-[#0f2a2e]">{user.email}</span> belum terdaftar sebagai admin pengelola katalog.
+          </p>
+          <p className="text-xs font-mono text-[#5c7276] mt-3 bg-[#f4f7f7] border border-[#dce6e6] rounded-lg px-3 py-2 break-all">
+            UID: {user.uid}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onSignOut}
+          className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-[#315054] bg-white border border-[#cddcdc] hover:bg-[#f2f7f7] rounded-lg transition-colors cursor-pointer"
+        >
+          <LogOut className="w-4 h-4" />
+          Keluar Akun
+        </button>
+      </div>
+    );
+  }
+
+  const totalCount = journals.length;
+  const researchCount = journals.filter((j) => j.type === 'Penelitian').length;
+  const serviceCount = journals.filter((j) => j.type === 'Pengabdian').length;
+  const alertCount = journals.filter((j) => {
+    const status = getAccreditationInfo(j.accreditationValidUntil).status;
+    return status === 'expired' || status === 'expiring_soon';
+  }).length;
+
+  const handleSave = async (data: JournalInput) => {
+    setBusy(true);
+    try {
+      if (editingJournal) {
+        await updateJournal(editingJournal.id, data, user.uid, editingJournal.createdAt);
+        onNotify('Perubahan data jurnal berhasil disimpan.', 'success');
+      } else {
+        await createJournal(data, user.uid);
+        onNotify('Jurnal baru berhasil ditambahkan.', 'success');
+      }
+      setModalOpen(false);
+      setEditingJournal(null);
+      await onRefresh();
+    } catch (error) {
+      onNotify(error instanceof Error ? error.message : 'Gagal menyimpan jurnal.', 'error');
+      throw error;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setBusy(true);
+    try {
+      await deleteJournal(deleteTarget.id);
+      setDeleteTarget(null);
+      onNotify('Data jurnal berhasil dihapus.', 'success');
+      await onRefresh();
+    } catch (error) {
+      onNotify(error instanceof Error ? error.message : 'Gagal menghapus jurnal.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSeedSamples = async () => {
+    setBusy(true);
+    try {
+      const count = await seedSampleJournals(user.uid);
+      onNotify(`${count} data contoh berhasil dimuat ke Firestore.`, 'success');
+      await onRefresh();
+    } catch (error) {
+      onNotify(error instanceof Error ? error.message : 'Gagal memuat data contoh.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleExportCsv = () => {
+    const csv = exportJournalsToCsv(journals);
+    const stamp = new Date().toISOString().slice(0, 10);
+    downloadTextFile(csv, `pilih-jurnal-kesehatan-${stamp}.csv`, 'text/csv;charset=utf-8;');
+    onNotify(`Berhasil mengekspor ${journals.length} jurnal ke CSV.`, 'success');
+  };
+
+  const handleDownloadTemplate = () => {
+    downloadTextFile(
+      buildCsvTemplate(),
+      'template-impor-jurnal-kesehatan.csv',
+      'text/csv;charset=utf-8;',
+    );
+  };
+
+  const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = typeof reader.result === 'string' ? reader.result : '';
+      const result = parseCsvToJournals(text);
+      setImportReport(null);
+      setImportProgress(null);
+      if (result.headerError) {
+        setCsvHeaderError(result.headerError);
+        setCsvPreview(null);
+      } else {
+        setCsvHeaderError(null);
+        setCsvPreview(result.items);
+      }
+    };
+    reader.readAsText(file, 'utf-8');
+    e.target.value = '';
+  };
+
+  const handleCommitImport = async () => {
+    if (!csvPreview) return;
+    setBusy(true);
+    setImportReport(null);
+    setImportProgress({
+      currentBatch: 0,
+      totalBatches: Math.max(1, Math.ceil(csvPreview.length / IMPORT_BATCH_SIZE)),
+      processedRows: 0,
+      totalRows: csvPreview.length,
+      percentage: 0,
+      phase: 'dedup',
+    });
+
+    try {
+      const report = await batchImportJournalsWithMerge(csvPreview, user.uid, {
+        onProgress: (progress) => setImportProgress(progress),
+      });
+      setImportReport(report);
+      setCsvPreview(null);
+      const msg = `Impor selesai: ${report.createdCount} baru, ${report.updatedCount} diperbarui, ${report.failedCount} gagal.`;
+      onNotify(msg, report.failedCount > 0 && report.createdCount + report.updatedCount === 0 ? 'error' : 'success');
+      await onRefresh();
+    } catch (error) {
+      onNotify(error instanceof Error ? error.message : 'Gagal mengimpor CSV.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const validCsvCount = csvPreview ? csvPreview.filter((i) => i.issues.length === 0).length : 0;
+  const invalidCsvCount = csvPreview ? csvPreview.filter((i) => i.issues.length > 0).length : 0;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-[#0f2a2e]">Kelola Katalog Jurnal</h1>
+          <p className="text-sm text-[#4b6367] mt-1">
+            Masuk sebagai <span className="font-medium text-[#0f2a2e]">{user.email}</span>
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            setEditingJournal(null);
+            setModalOpen(true);
+          }}
+          className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-teal-700 hover:bg-teal-800 rounded-lg transition-colors cursor-pointer whitespace-nowrap min-h-[42px]"
+        >
+          <Plus className="w-4 h-4" />
+          Tambah Jurnal
+        </button>
+      </div>
+
+      {/* Compact KPI Row */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 bg-white border border-[#d7e3e3] rounded-xl divide-y lg:divide-y-0 lg:divide-x divide-[#e4eeee]">
+        <div className="p-4 sm:p-5">
+          <p className="text-xs text-[#5c7276]">Total Ditampilkan</p>
+          <p className="text-2xl font-bold text-[#0f2a2e] tabular-nums mt-1">{totalCount}</p>
+        </div>
+        <div className="p-4 sm:p-5">
+          <p className="text-xs text-[#5c7276]">Jurnal Penelitian</p>
+          <p className="text-2xl font-bold text-[#0f2a2e] tabular-nums mt-1">{researchCount}</p>
+        </div>
+        <div className="p-4 sm:p-5">
+          <p className="text-xs text-[#5c7276]">Jurnal Pengabdian</p>
+          <p className="text-2xl font-bold text-[#0f2a2e] tabular-nums mt-1">{serviceCount}</p>
+        </div>
+        <div className="p-4 sm:p-5">
+          <p className="text-xs text-[#5c7276]">Perlu Cek Akreditasi</p>
+          <p className="text-2xl font-bold text-amber-800 tabular-nums mt-1">{alertCount}</p>
+        </div>
+      </div>
+
+      {/* Toolbar CSV & Seed */}
+      <div className="bg-white border border-[#d7e3e3] rounded-xl p-4 space-y-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".csv,text/csv"
+            className="hidden"
+            onChange={handleFileChange}
+          />
+
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={busy}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#2c4a4e] bg-white border border-[#cddcdc] hover:bg-[#f2f7f7] disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Upload className="w-4 h-4" />
+            Impor CSV
+          </button>
+
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={journals.length === 0}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#2c4a4e] bg-white border border-[#cddcdc] hover:bg-[#f2f7f7] disabled:opacity-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Download className="w-4 h-4" />
+            Ekspor CSV
+          </button>
+
+          <button
+            type="button"
+            onClick={handleDownloadTemplate}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#2c4a4e] bg-white border border-[#cddcdc] hover:bg-[#f2f7f7] rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <FileSpreadsheet className="w-4 h-4" />
+            Unduh Template CSV
+          </button>
+
+          {journals.length === 0 && (
+            <button
+              type="button"
+              onClick={handleSeedSamples}
+              disabled={busy}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-teal-900 bg-teal-50 border border-teal-200 hover:bg-teal-100 rounded-lg transition-colors cursor-pointer whitespace-nowrap sm:ml-auto"
+            >
+              <Database className="w-4 h-4" />
+              Muat 3 Data Contoh ke Database
+            </button>
+          )}
+        </div>
+
+        <p className="text-xs text-[#5c7276] leading-relaxed">
+          Kolom wajib impor CSV:{' '}
+          <span className="font-mono text-[#0f2a2e]">{REQUIRED_CSV_COLUMNS.join(', ')}</span>.
+          Kolom lain opsional (kosong disimpan sebagai <code className="font-mono">null</code> dan tampil sebagai &ldquo;{UNVERIFIED_LABEL}&rdquo;).
+          Impor diproses per batch maks {IMPORT_BATCH_SIZE} baris dengan deduplikasi berdasarkan <code className="font-mono">eIssn</code> atau kombinasi <code className="font-mono">name + publisher</code>.
+        </p>
+      </div>
+
+      {/* Live Batch Progress Bar */}
+      {importProgress && busy && (
+        <div className="bg-white border border-teal-300 rounded-xl p-4 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-semibold text-[#0f2a2e]">
+              {importProgress.phase === 'dedup'
+                ? 'Memeriksa data duplikat di Firestore...'
+                : `Memproses batch ke-${importProgress.currentBatch} dari ${importProgress.totalBatches}`}
+            </span>
+            <span className="font-mono tabular-nums text-teal-800 font-semibold">
+              {importProgress.processedRows} / {importProgress.totalRows} baris ({importProgress.percentage}%)
+            </span>
+          </div>
+          <div className="w-full h-2.5 rounded-full bg-[#e4eeee] overflow-hidden">
+            <div
+              className="h-full bg-teal-700 transition-all duration-200"
+              style={{ width: `${Math.max(4, importProgress.percentage)}%` }}
+            />
+          </div>
+        </div>
+      )}
+
+      {csvHeaderError && (
+        <div className="p-4 rounded-xl border border-red-200 bg-red-50 text-red-900 text-sm flex items-start gap-2">
+          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+          <span>{csvHeaderError}</span>
+        </div>
+      )}
+
+      {/* Import Result Report */}
+      {importReport && !busy && (
+        <div className="bg-white border border-[#d7e3e3] rounded-xl overflow-hidden">
+          <div className="p-4 sm:p-5 border-b border-[#e4eeee] flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="w-5 h-5 text-teal-700 shrink-0" />
+              <h2 className="text-sm font-semibold text-[#0f2a2e]">Laporan Hasil Impor CSV</h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => setImportReport(null)}
+              aria-label="Tutup laporan impor"
+              className="p-1.5 text-[#5c7276] hover:text-[#0f2a2e] rounded-lg hover:bg-[#f2f7f7] cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-3 divide-x divide-[#e4eeee] border-b border-[#e4eeee] bg-[#fbfdfd]">
+            <div className="p-4">
+              <p className="text-xs text-[#5c7276]">Berhasil (Baru)</p>
+              <p className="text-xl font-bold text-teal-700 tabular-nums mt-0.5">
+                {importReport.createdCount}
+              </p>
+            </div>
+            <div className="p-4">
+              <p className="text-xs text-[#5c7276]">Diperbarui (Merge)</p>
+              <p className="text-xl font-bold text-[#0f2a2e] tabular-nums mt-0.5">
+                {importReport.updatedCount}
+              </p>
+            </div>
+            <div className="p-4">
+              <p className="text-xs text-[#5c7276]">Gagal</p>
+              <p
+                className={`text-xl font-bold tabular-nums mt-0.5 ${
+                  importReport.failedCount > 0 ? 'text-red-700' : 'text-[#5c7276]'
+                }`}
+              >
+                {importReport.failedCount}
+              </p>
+            </div>
+          </div>
+
+          {importReport.failures.length > 0 && (
+            <div className="max-h-72 overflow-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead className="bg-[#fbfdfd] border-b border-[#e4eeee] sticky top-0">
+                  <tr>
+                    <th className="p-3 font-semibold text-[#5c7276]">Baris</th>
+                    <th className="p-3 font-semibold text-[#5c7276]">Nama Jurnal</th>
+                    <th className="p-3 font-semibold text-[#5c7276]">Kolom</th>
+                    <th className="p-3 font-semibold text-[#5c7276]">Alasan Gagal</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#eef3f3]">
+                  {importReport.failures.map((f, idx) => (
+                    <tr key={`${f.rowNumber}-${f.column}-${idx}`}>
+                      <td className="p-3 font-mono tabular-nums text-[#5c7276]">{f.rowNumber}</td>
+                      <td className="p-3 font-medium text-[#0f2a2e]">{f.journalName}</td>
+                      <td className="p-3 font-mono text-red-800">{f.column}</td>
+                      <td className="p-3 text-red-700">{f.reason}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* CSV Preview Before Commit */}
+      {csvPreview && (
+        <div className="bg-white border border-teal-300 rounded-xl overflow-hidden">
+          <div className="p-4 border-b border-[#e4eeee] bg-teal-50/50 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-semibold text-[#0f2a2e]">
+                Pratinjau Impor CSV ({validCsvCount} valid, {invalidCsvCount} gagal validasi)
+              </h2>
+              <p className="text-xs text-[#4b6367] mt-0.5">
+                Baris valid akan digabungkan dengan aman (field kosong dari CSV tidak menimpa data yang sudah terisi).
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setCsvPreview(null)}
+                className="px-3 py-1.5 text-xs font-medium text-[#315054] bg-white border border-[#cddcdc] rounded-lg hover:bg-[#f2f7f7] cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={handleCommitImport}
+                disabled={busy}
+                className="px-3.5 py-1.5 text-xs font-medium text-white bg-teal-700 hover:bg-teal-800 disabled:opacity-50 rounded-lg cursor-pointer"
+              >
+                {busy
+                  ? 'Mengimpor...'
+                  : validCsvCount > 0
+                    ? `Proses Impor (${validCsvCount} Valid)`
+                    : 'Tampilkan Laporan Gagal'}
+              </button>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto max-h-72">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead className="bg-[#fbfdfd] border-b border-[#e4eeee] sticky top-0">
+                <tr>
+                  <th className="p-3 font-semibold text-[#5c7276]">Baris</th>
+                  <th className="p-3 font-semibold text-[#5c7276]">Nama Jurnal</th>
+                  <th className="p-3 font-semibold text-[#5c7276]">e-ISSN</th>
+                  <th className="p-3 font-semibold text-[#5c7276]">Jenis / Bidang</th>
+                  <th className="p-3 font-semibold text-[#5c7276]">SINTA</th>
+                  <th className="p-3 font-semibold text-[#5c7276]">APC</th>
+                  <th className="p-3 font-semibold text-[#5c7276]">Status Validasi</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#eef3f3]">
+                {csvPreview.map((item) => {
+                  const apc = formatApc(item.data.apcAmount, item.data.apcCurrency);
+                  return (
+                    <tr key={item.rowNumber}>
+                      <td className="p-3 font-mono tabular-nums text-[#5c7276]">
+                        {item.rowNumber}
+                      </td>
+                      <td className="p-3 font-medium text-[#0f2a2e]">{item.data.name || '-'}</td>
+                      <td className="p-3 font-mono text-[#4b6367]">
+                        {item.data.eIssn || UNVERIFIED_LABEL}
+                      </td>
+                      <td className="p-3 text-[#4b6367]">
+                        {item.data.type} · {item.data.field}
+                      </td>
+                      <td className="p-3">
+                        <SintaBadge rank={item.data.sintaRank} />
+                      </td>
+                      <td className="p-3 tabular-nums text-[#4b6367]">{apc.primary}</td>
+                      <td className="p-3">
+                        {item.issues.length === 0 ? (
+                          <span className="text-teal-700 font-medium">Siap diimpor</span>
+                        ) : (
+                          <div className="space-y-0.5 text-red-700">
+                            {item.issues.map((issue) => (
+                              <p key={`${issue.column}-${issue.reason}`}>
+                                <span className="font-mono font-semibold">{issue.column}</span>:{' '}
+                                {issue.reason}
+                              </p>
+                            ))}
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Admin Journal List */}
+      <div className="bg-white border border-[#d7e3e3] rounded-xl overflow-hidden">
+        {journals.length === 0 ? (
+          <div className="p-10 text-center space-y-3">
+            <p className="text-sm font-medium text-[#0f2a2e]">
+              Basis data Firestore masih kosong.
+            </p>
+            <p className="text-xs text-[#5c7276] max-w-md mx-auto">
+              Tambahkan jurnal baru, impor dari file CSV, atau muat 3 data contoh untuk mulai menguji alur admin.
+            </p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[760px] text-left border-collapse">
+              <thead className="bg-[#fbfdfd] border-b border-[#e4eeee]">
+                <tr className="text-xs font-semibold text-[#5c7276]">
+                  <th className="py-3 px-4">Jurnal</th>
+                  <th className="py-3 px-4">SINTA &amp; Masa Berlaku</th>
+                  <th className="py-3 px-4 text-right">APC</th>
+                  <th className="py-3 px-4">Verifikasi</th>
+                  <th className="py-3 px-4 text-right">Aksi</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#eef3f3] text-sm">
+                {journals.map((j) => {
+                  const apc = formatApc(j.apcAmount, j.apcCurrency);
+                  return (
+                    <tr key={j.id} className="hover:bg-[#f9fcfc] transition-colors">
+                      <td className="py-3.5 px-4 max-w-xs">
+                        <div className="flex flex-wrap items-center gap-1.5 mb-0.5">
+                          {j.isSample && <SampleLabel />}
+                          <span className="font-semibold text-[#0f2a2e] leading-snug">{j.name}</span>
+                        </div>
+                        <p className="text-xs text-[#5c7276]">
+                          {j.type} · {j.field}
+                          {j.eIssn ? ` · ${j.eIssn}` : ` · ${UNVERIFIED_LABEL}`}
+                        </p>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <div className="space-y-1">
+                          <SintaBadge rank={j.sintaRank} />
+                          <div>
+                            <AccreditationWarning validUntil={j.accreditationValidUntil} compact />
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-3.5 px-4 text-right tabular-nums">
+                        <span
+                          className={
+                            apc.isUnverified
+                              ? 'text-xs text-[#647b7f]'
+                              : apc.isFree
+                                ? 'text-sm font-medium text-teal-700'
+                                : 'text-sm font-medium text-[#0f2a2e]'
+                          }
+                        >
+                          {apc.primary}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-4 text-xs tabular-nums text-[#5c7276]">
+                        {formatDateId(j.lastVerifiedAt)}
+                      </td>
+                      <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingJournal(j);
+                              setModalOpen(true);
+                            }}
+                            title="Ubah jurnal"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#2c4a4e] hover:text-teal-800 border border-[#d4e1e1] rounded-md bg-white hover:bg-[#f2f7f7] cursor-pointer"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                            Ubah
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(j)}
+                            title="Hapus jurnal"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-red-700 border border-red-200 rounded-md bg-white hover:bg-red-50 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            Hapus
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <JournalFormModal
+        isOpen={modalOpen}
+        initialJournal={editingJournal}
+        saving={busy}
+        onClose={() => {
+          if (!busy) {
+            setModalOpen(false);
+            setEditingJournal(null);
+          }
+        }}
+        onSubmit={handleSave}
+      />
+
+      {/* Delete Confirmation Dialog */}
+      {deleteTarget && (
+        <div
+          className="fixed inset-0 z-50 bg-[#0f2a2e]/45 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="bg-white border border-[#d7e3e3] rounded-xl max-w-md w-full p-6 space-y-4">
+            <h3 className="text-base font-semibold text-[#0f2a2e]">Hapus Jurnal?</h3>
+            <p className="text-sm text-[#4b6367] leading-relaxed">
+              Anda yakin ingin menghapus{' '}
+              <span className="font-semibold text-[#0f2a2e]">{deleteTarget.name}</span> dari database? Tindakan ini tidak dapat dibatalkan.
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setDeleteTarget(null)}
+                className="px-4 py-2 text-sm font-medium text-[#315054] bg-white border border-[#cddcdc] rounded-lg hover:bg-[#f2f7f7] cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleConfirmDelete}
+                className="px-4 py-2 text-sm font-medium text-white bg-red-700 hover:bg-red-800 disabled:opacity-50 rounded-lg cursor-pointer"
+              >
+                {busy ? 'Menghapus...' : 'Ya, Hapus'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

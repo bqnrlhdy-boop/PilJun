@@ -1,0 +1,190 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'bqnrlhdy@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isOptionalString(val, maxLen) {
+      return val == null || (val is string && val.size() <= maxLen);
+    }
+
+    function isOptionalEIssn(val) {
+      return val == null || (val is string && val.size() <= 32 && val.matches('^$|^[0-9]{4}-[0-9]{3}[0-9Xx]$'));
+    }
+
+    function isOptionalDate(val) {
+      return val == null || (val is string && val.size() <= 10 && val.matches('^$|^\\d{4}-\\d{2}-\\d{2}$'));
+    }
+
+    function isOptionalUrl(val) {
+      return val == null || (val is string && val.size() <= 500 && val.matches('^$|^https?://.+$'));
+    }
+
+    function isOptionalEmail(val) {
+      return val == null || (val is string && val.size() <= 160 && val.matches('^$|^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$'));
+    }
+
+    function isValidJournalMonths(months) {
+      return months == null || (
+        months is list &&
+        months.size() <= 12 &&
+        (months.size() == 0 || (months[0] is int && months[0] >= 1 && months[0] <= 12))
+      );
+    }
+
+    function isValidJournal(data) {
+      return data.name is string && data.name.size() >= 2 && data.name.size() <= 200 &&
+        isOptionalString(data.publisher, 200) &&
+        isOptionalEIssn(data.eIssn) &&
+        data.type is string && data.type in ['Penelitian', 'Pengabdian'] &&
+        data.field is string && data.field in [
+          'Kesehatan Masyarakat',
+          'Keperawatan',
+          'Kebidanan',
+          'Gizi',
+          'Farmasi',
+          'Kesehatan Lingkungan',
+          'Kedokteran',
+          'Umum'
+        ] &&
+        (data.sintaRank == null || (data.sintaRank is int && data.sintaRank >= 1 && data.sintaRank <= 6)) &&
+        isOptionalDate(data.accreditationValidUntil) &&
+        (data.publicationFrequencyPerYear == null || (data.publicationFrequencyPerYear is int && data.publicationFrequencyPerYear >= 1 && data.publicationFrequencyPerYear <= 24)) &&
+        isValidJournalMonths(data.publicationMonths) &&
+        isOptionalString(data.editorName, 120) &&
+        isOptionalEmail(data.editorEmail) &&
+        isOptionalString(data.editorPhone, 40) &&
+        (data.apcAmount == null || ((data.apcAmount is int || data.apcAmount is float) && data.apcAmount >= 0 && data.apcAmount <= 1000000000)) &&
+        (data.apcCurrency == null || (data.apcCurrency is string && data.apcCurrency in ['', 'IDR', 'USD'])) &&
+        isOptionalString(data.apcNote, 240) &&
+        isOptionalUrl(data.websiteUrl) &&
+        isOptionalUrl(data.sintaUrl) &&
+        isOptionalUrl(data.templateUrl) &&
+        isOptionalDate(data.lastVerifiedAt) &&
+        data.isSample is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 && data.updatedBy.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidAdminDoc(data) {
+      return data.uid is string && isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 160 && data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$') &&
+        data.note is string && data.note.size() <= 160 &&
+        data.createdAt is timestamp;
+    }
+
+    match /journals/{journalId} {
+      // Katalog publik jurnal penelitian & pengabdian bidang kesehatan.
+      allow get: if isValidId(journalId);
+      allow list: if resource.data.type in ['Penelitian', 'Pengabdian'];
+
+      allow create: if isVerifiedUser() &&
+        isValidId(journalId) &&
+        incoming().keys().hasAll([
+          'name', 'publisher', 'eIssn', 'type', 'field', 'sintaRank',
+          'accreditationValidUntil', 'publicationFrequencyPerYear',
+          'publicationMonths', 'editorName', 'editorEmail', 'editorPhone',
+          'apcAmount', 'apcCurrency', 'apcNote', 'websiteUrl', 'sintaUrl',
+          'templateUrl', 'lastVerifiedAt', 'isSample', 'createdAt',
+          'updatedAt', 'updatedBy'
+        ]) &&
+        incoming().keys().hasOnly([
+          'name', 'publisher', 'eIssn', 'type', 'field', 'sintaRank',
+          'accreditationValidUntil', 'publicationFrequencyPerYear',
+          'publicationMonths', 'editorName', 'editorEmail', 'editorPhone',
+          'apcAmount', 'apcCurrency', 'apcNote', 'websiteUrl', 'sintaUrl',
+          'templateUrl', 'lastVerifiedAt', 'isSample', 'createdAt',
+          'updatedAt', 'updatedBy'
+        ]) &&
+        isValidJournal(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        incoming().updatedBy == request.auth.uid &&
+        isAdmin();
+
+      allow update: if isVerifiedUser() &&
+        isValidId(journalId) &&
+        incoming().keys().hasOnly([
+          'name', 'publisher', 'eIssn', 'type', 'field', 'sintaRank',
+          'accreditationValidUntil', 'publicationFrequencyPerYear',
+          'publicationMonths', 'editorName', 'editorEmail', 'editorPhone',
+          'apcAmount', 'apcCurrency', 'apcNote', 'websiteUrl', 'sintaUrl',
+          'templateUrl', 'lastVerifiedAt', 'isSample', 'createdAt',
+          'updatedAt', 'updatedBy'
+        ]) &&
+        isValidJournal(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'publisher', 'eIssn', 'type', 'field', 'sintaRank',
+          'accreditationValidUntil', 'publicationFrequencyPerYear',
+          'publicationMonths', 'editorName', 'editorEmail', 'editorPhone',
+          'apcAmount', 'apcCurrency', 'apcNote', 'websiteUrl', 'sintaUrl',
+          'templateUrl', 'lastVerifiedAt', 'isSample', 'updatedAt', 'updatedBy'
+        ]) &&
+        isAdmin();
+
+      allow delete: if isVerifiedUser() &&
+        isValidId(journalId) &&
+        isAdmin();
+    }
+
+    match /admins/{adminId} {
+      allow get: if isVerifiedUser() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
+      allow list: if isVerifiedUser() && isAdmin();
+
+      allow create: if isVerifiedUser() &&
+        isValidId(adminId) &&
+        incoming().keys().hasAll(['uid', 'email', 'note', 'createdAt']) &&
+        incoming().keys().hasOnly(['uid', 'email', 'note', 'createdAt']) &&
+        isValidAdminDoc(incoming()) &&
+        incoming().uid == adminId &&
+        incoming().createdAt == request.time &&
+        isAdmin();
+
+      allow update: if isVerifiedUser() &&
+        isValidId(adminId) &&
+        isValidAdminDoc(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'note']) &&
+        isAdmin();
+
+      allow delete: if isVerifiedUser() &&
+        isValidId(adminId) &&
+        isAdmin();
+    }
+  }
+}

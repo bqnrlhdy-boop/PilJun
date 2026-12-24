@@ -1,0 +1,1067 @@
+import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import {
+  AlertTriangle,
+  Bookmark,
+  ChevronRight,
+  GitCompareArrows,
+  Mail,
+  RotateCcw,
+  Search,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AdminPanel } from './components/AdminPanel';
+import { CompareView } from './components/CompareView';
+import { JournalDetailView } from './components/JournalDetailView';
+import { AccreditationWarning, SampleLabel, SintaBadge } from './components/SintaBadge';
+import { SAMPLE_JOURNAL_RECORDS } from './data/sampleJournals';
+import {
+  auth,
+  firebaseInitError,
+  getFirebaseUpgradeLink,
+  googleProvider,
+  isQuotaExceededError,
+  testConnection,
+} from './lib/firebase';
+import {
+  buildEditorMailto,
+  formatApc,
+  formatDateId,
+  formatFrequency,
+  formatMonths,
+  getApcSortValue,
+  matchesApcRange,
+} from './lib/journalUtils';
+import { checkAdminAccess, fetchJournals } from './services/journalService';
+import {
+  JOURNAL_FIELDS,
+  JOURNAL_TYPES,
+  MAX_COMPARE_ITEMS,
+  MONTH_NAMES_ID,
+  SINTA_RANKS,
+  UNVERIFIED_LABEL,
+  type ApcFilterRange,
+  type JournalRecord,
+  type SortOption,
+} from './types/journal';
+
+type AppTab = 'catalog' | 'compare' | 'favorites' | 'admin';
+
+const FAVORITES_STORAGE_KEY = 'pjk_favorites_v1';
+
+interface ToastState {
+  message: string;
+  tone: 'success' | 'error';
+}
+
+function readStoredFavorites(): string[] {
+  try {
+    const raw = localStorage.getItem(FAVORITES_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export default function App() {
+  const [activeTab, setActiveTab] = useState<AppTab>('catalog');
+  const [selectedJournalId, setSelectedJournalId] = useState<string | null>(null);
+
+  // Auth
+  const [user, setUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  // Data
+  const [firestoreJournals, setFirestoreJournals] = useState<JournalRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [quotaError, setQuotaError] = useState(false);
+
+  // User selections
+  const [favorites, setFavorites] = useState<string[]>(readStoredFavorites);
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+
+  // Filters & sorting
+  const [searchQuery, setSearchQuery] = useState('');
+  const [typeFilter, setTypeFilter] = useState<string>('all');
+  const [fieldFilter, setFieldFilter] = useState<string>('all');
+  const [sintaFilter, setSintaFilter] = useState<string>('all');
+  const [monthFilter, setMonthFilter] = useState<string>('all');
+  const [apcFilter, setApcFilter] = useState<ApcFilterRange>('all');
+  const [sortBy, setSortBy] = useState<SortOption>('sinta_asc');
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+
+  const [toast, setToast] = useState<ToastState | null>(null);
+
+  const notify = useCallback((message: string, tone: 'success' | 'error' = 'success') => {
+    setToast({ message, tone });
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 3500);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(favorites));
+    } catch {
+      // Ignore storage failures
+    }
+  }, [favorites]);
+
+  const loadJournalsData = useCallback(async () => {
+    if (firebaseInitError) {
+      setLoadError(firebaseInitError);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setLoadError(null);
+    setQuotaError(false);
+    try {
+      const records = await fetchJournals();
+      setFirestoreJournals(records);
+    } catch (error) {
+      if (isQuotaExceededError(error)) {
+        setQuotaError(true);
+        setLoadError(
+          'Batas kuota harian Firestore telah tercapai. Kuota akan direset keesokan hari (tengah malam waktu Pasifik).',
+        );
+      } else {
+        setLoadError(
+          'Koneksi ke Firestore sedang terkendala. Menampilkan 3 data CONTOH sementara.',
+        );
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    testConnection();
+    loadJournalsData();
+  }, [loadJournalsData]);
+
+  useEffect(() => {
+    if (!auth) {
+      setAuthReady(true);
+      return;
+    }
+    try {
+      const unsubscribe = onAuthStateChanged(
+        auth,
+        async (currentUser) => {
+          setUser(currentUser);
+          if (currentUser) {
+            const adminOk = await checkAdminAccess(currentUser);
+            setIsAdmin(adminOk);
+          } else {
+            setIsAdmin(false);
+          }
+          setAuthReady(true);
+        },
+        (error) => {
+          console.error('Auth listener error:', error);
+          setAuthReady(true);
+        },
+      );
+      return unsubscribe;
+    } catch (error) {
+      console.error('Failed to attach auth listener:', error);
+      setAuthReady(true);
+    }
+  }, []);
+
+  const handleSignIn = async () => {
+    if (!auth || !googleProvider) {
+      notify('Layanan login Firebase belum siap.', 'error');
+      return;
+    }
+    try {
+      await signInWithPopup(auth, googleProvider);
+      notify('Berhasil masuk ke akun Google.', 'success');
+    } catch (error) {
+      console.error('Sign in failed:', error);
+      notify('Gagal masuk dengan akun Google. Pastikan popup tidak diblokir.', 'error');
+    }
+  };
+
+  const handleSignOut = async () => {
+    if (!auth) return;
+    try {
+      await signOut(auth);
+      setIsAdmin(false);
+      notify('Anda telah keluar dari akun.', 'success');
+    } catch {
+      notify('Gagal keluar dari akun.', 'error');
+    }
+  };
+
+  // Always display 3 explicitly labeled CONTOH records when Firestore has no data yet or cannot be read
+  const showingSamplesOnly = firestoreJournals.length === 0;
+  const activeDataset = showingSamplesOnly ? SAMPLE_JOURNAL_RECORDS : firestoreJournals;
+
+  const selectedJournal = useMemo(
+    () => activeDataset.find((j) => j.id === selectedJournalId) ?? null,
+    [activeDataset, selectedJournalId],
+  );
+
+  const comparedJournals = useMemo(
+    () =>
+      compareIds
+        .map((id) => activeDataset.find((j) => j.id === id))
+        .filter((j): j is JournalRecord => Boolean(j)),
+    [activeDataset, compareIds],
+  );
+
+  const toggleFavorite = (id: string) => {
+    setFavorites((prev) => {
+      const exists = prev.includes(id);
+      if (exists) {
+        notify('Dihapus dari daftar favorit.', 'success');
+        return prev.filter((item) => item !== id);
+      }
+      notify('Disimpan ke daftar favorit perangkat ini.', 'success');
+      return [...prev, id];
+    });
+  };
+
+  const toggleCompare = (id: string) => {
+    setCompareIds((prev) => {
+      if (prev.includes(id)) {
+        return prev.filter((item) => item !== id);
+      }
+      if (prev.length >= MAX_COMPARE_ITEMS) {
+        notify(`Maksimal ${MAX_COMPARE_ITEMS} jurnal dapat dibandingkan bersamaan.`, 'error');
+        return prev;
+      }
+      return [...prev, id];
+    });
+  };
+
+  const resetFilters = () => {
+    setSearchQuery('');
+    setTypeFilter('all');
+    setFieldFilter('all');
+    setSintaFilter('all');
+    setMonthFilter('all');
+    setApcFilter('all');
+    setSortBy('sinta_asc');
+  };
+
+  const hasActiveFilters =
+    searchQuery.trim() !== '' ||
+    typeFilter !== 'all' ||
+    fieldFilter !== 'all' ||
+    sintaFilter !== 'all' ||
+    monthFilter !== 'all' ||
+    apcFilter !== 'all';
+
+  const filteredJournals = useMemo(() => {
+    const base =
+      activeTab === 'favorites'
+        ? activeDataset.filter((j) => favorites.includes(j.id))
+        : activeDataset;
+
+    const q = searchQuery.trim().toLowerCase();
+
+    const filtered = base.filter((j) => {
+      if (q) {
+        const haystack = `${j.name} ${j.publisher ?? ''} ${j.field} ${j.eIssn ?? ''}`.toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      if (typeFilter !== 'all' && j.type !== typeFilter) return false;
+      if (fieldFilter !== 'all' && j.field !== fieldFilter) return false;
+      if (sintaFilter !== 'all') {
+        if (sintaFilter === 'unverified') {
+          if (j.sintaRank !== null) return false;
+        } else if (j.sintaRank !== Number(sintaFilter)) {
+          return false;
+        }
+      }
+      if (monthFilter !== 'all') {
+        if (!(j.publicationMonths ?? []).includes(Number(monthFilter))) return false;
+      }
+      if (!matchesApcRange(j, apcFilter)) return false;
+      return true;
+    });
+
+    const sorted = [...filtered];
+    sorted.sort((a, b) => {
+      switch (sortBy) {
+        case 'sinta_asc': {
+          const ra = a.sintaRank ?? 99;
+          const rb = b.sintaRank ?? 99;
+          if (ra !== rb) return ra - rb;
+          return a.name.localeCompare(b.name, 'id');
+        }
+        case 'sinta_desc': {
+          const ra = a.sintaRank ?? -1;
+          const rb = b.sintaRank ?? -1;
+          if (ra !== rb) return rb - ra;
+          return a.name.localeCompare(b.name, 'id');
+        }
+        case 'apc_asc': {
+          const va = getApcSortValue(a);
+          const vb = getApcSortValue(b);
+          if (va === null && vb === null) return a.name.localeCompare(b.name, 'id');
+          if (va === null) return 1;
+          if (vb === null) return -1;
+          if (va !== vb) return va - vb;
+          return a.name.localeCompare(b.name, 'id');
+        }
+        case 'apc_desc': {
+          const va = getApcSortValue(a);
+          const vb = getApcSortValue(b);
+          if (va === null && vb === null) return a.name.localeCompare(b.name, 'id');
+          if (va === null) return 1;
+          if (vb === null) return -1;
+          if (va !== vb) return vb - va;
+          return a.name.localeCompare(b.name, 'id');
+        }
+        case 'name_desc':
+          return b.name.localeCompare(a.name, 'id');
+        case 'name_asc':
+        default:
+          return a.name.localeCompare(b.name, 'id');
+      }
+    });
+
+    return sorted;
+  }, [
+    activeDataset,
+    activeTab,
+    favorites,
+    searchQuery,
+    typeFilter,
+    fieldFilter,
+    sintaFilter,
+    monthFilter,
+    apcFilter,
+    sortBy,
+  ]);
+
+  const navigateTab = (tab: AppTab) => {
+    setSelectedJournalId(null);
+    setActiveTab(tab);
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#f6f9f9] text-[#0f2a2e]">
+      {/* Strict 3-Zone Top Bar */}
+      <header className="sticky top-0 z-30 bg-white border-b border-[#d7e3e3]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4 sm:gap-8">
+          {/* Zone 1: Single-line Wordmark */}
+          <button
+            type="button"
+            onClick={() => navigateTab('catalog')}
+            className="text-base sm:text-lg font-bold tracking-tight text-teal-800 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            Pilih Jurnal Kesehatan
+          </button>
+
+          {/* Zone 2: Clean Typography Nav Links */}
+          <nav className="hidden md:flex items-center gap-6 text-sm font-medium">
+            {(
+              [
+                { id: 'catalog', label: 'Katalog' },
+                {
+                  id: 'compare',
+                  label: compareIds.length > 0 ? `Bandingkan (${compareIds.length})` : 'Bandingkan',
+                },
+                {
+                  id: 'favorites',
+                  label: favorites.length > 0 ? `Favorit (${favorites.length})` : 'Favorit',
+                },
+                { id: 'admin', label: 'Admin' },
+              ] as const
+            ).map((nav) => {
+              const active = activeTab === nav.id && !selectedJournal;
+              return (
+                <button
+                  key={nav.id}
+                  type="button"
+                  onClick={() => navigateTab(nav.id)}
+                  className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    active
+                      ? 'text-teal-800 border-teal-700'
+                      : 'text-[#4b6367] border-transparent hover:text-[#0f2a2e] hover:border-[#b7cece]'
+                  }`}
+                >
+                  {nav.label}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Zone 3: Single Primary Action */}
+          <div className="shrink-0">
+            {user ? (
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="px-3.5 py-2 text-xs font-medium text-[#2c4a4e] bg-white border border-[#cddcdc] hover:bg-[#f2f7f7] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[38px]"
+              >
+                Keluar
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => navigateTab('admin')}
+                className="px-3.5 py-2 text-xs font-medium text-white bg-teal-700 hover:bg-teal-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[38px]"
+              >
+                Masuk Admin
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Mobile Nav Strip (compact, single line) */}
+        <nav className="md:hidden flex items-center gap-1 px-4 pb-2 overflow-x-auto border-t border-[#eef3f3] pt-1.5">
+          {(
+            [
+              { id: 'catalog', label: 'Katalog' },
+              {
+                id: 'compare',
+                label: compareIds.length > 0 ? `Banding (${compareIds.length})` : 'Banding',
+              },
+              {
+                id: 'favorites',
+                label: favorites.length > 0 ? `Favorit (${favorites.length})` : 'Favorit',
+              },
+              { id: 'admin', label: 'Admin' },
+            ] as const
+          ).map((nav) => {
+            const active = activeTab === nav.id && !selectedJournal;
+            return (
+              <button
+                key={nav.id}
+                type="button"
+                onClick={() => navigateTab(nav.id)}
+                className={`px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap shrink-0 cursor-pointer ${
+                  active
+                    ? 'bg-teal-50 text-teal-800'
+                    : 'text-[#4b6367] hover:text-[#0f2a2e]'
+                }`}
+              >
+                {nav.label}
+              </button>
+            );
+          })}
+        </nav>
+      </header>
+
+      {/* Main Content */}
+      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
+        {selectedJournal ? (
+          <JournalDetailView
+            journal={selectedJournal}
+            isFavorite={favorites.includes(selectedJournal.id)}
+            isCompared={compareIds.includes(selectedJournal.id)}
+            compareFull={compareIds.length >= MAX_COMPARE_ITEMS}
+            onBack={() => setSelectedJournalId(null)}
+            onToggleFavorite={toggleFavorite}
+            onToggleCompare={toggleCompare}
+          />
+        ) : activeTab === 'compare' ? (
+          <CompareView
+            journals={comparedJournals}
+            onRemove={toggleCompare}
+            onClearAll={() => setCompareIds([])}
+            onSelectDetail={(id) => setSelectedJournalId(id)}
+            onBrowseCatalog={() => navigateTab('catalog')}
+          />
+        ) : activeTab === 'admin' ? (
+          <AdminPanel
+            user={user}
+            authReady={authReady}
+            isAdmin={isAdmin}
+            firebaseError={firebaseInitError}
+            journals={firestoreJournals}
+            onSignIn={handleSignIn}
+            onSignOut={handleSignOut}
+            onRefresh={loadJournalsData}
+            onNotify={notify}
+          />
+        ) : (
+          <div className="space-y-6">
+            {/* Editorial Intro */}
+            <section className="space-y-2">
+              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#0f2a2e]">
+                {activeTab === 'favorites'
+                  ? 'Jurnal Favorit Tersimpan'
+                  : 'Direktori Jurnal Penelitian & Pengabdian Kesehatan'}
+              </h1>
+              <p className="text-sm sm:text-base text-[#4b6367] max-w-2xl leading-relaxed">
+                {activeTab === 'favorites'
+                  ? 'Daftar jurnal yang Anda simpan di perangkat ini untuk ditinjau atau dibandingkan kembali.'
+                  : 'Bantu dosen, peneliti, dan mahasiswa membandingkan peringkat SINTA, masa berlaku akreditasi, jadwal terbit, APC, serta kontak resmi editor.'}
+              </p>
+            </section>
+
+            {/* Sample Data Transparency Banner */}
+            {showingSamplesOnly && (
+              <div className="flex items-start gap-3 p-4 rounded-xl border border-amber-200 bg-amber-50/75 text-amber-950 text-sm">
+                <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                <div className="leading-relaxed">
+                  <p className="font-semibold">Menampilkan 3 Data CONTOH (Ilustrasi)</p>
+                  <p className="text-amber-900 mt-0.5">
+                    Basis data belum berisi jurnal terverifikasi. Data di bawah hanya contoh tampilan dan bukan jurnal, kontak, peringkat, maupun biaya asli.
+                    {isAdmin && (
+                      <>
+                        {' '}
+                        Buka menu{' '}
+                        <button
+                          type="button"
+                          onClick={() => navigateTab('admin')}
+                          className="underline font-semibold cursor-pointer"
+                        >
+                          Admin
+                        </button>{' '}
+                        untuk menambahkan jurnal terverifikasi atau mengimpor CSV.
+                      </>
+                    )}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* Search & Filters */}
+            <section className="bg-white border border-[#d7e3e3] rounded-xl p-4 sm:p-5 space-y-4">
+              <div className="flex flex-col sm:flex-row gap-3">
+                <div className="relative flex-1">
+                  <Search className="w-4 h-4 text-[#647b7f] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Cari nama jurnal, penerbit, bidang, atau e-ISSN..."
+                    aria-label="Cari jurnal"
+                    className="w-full pl-10 pr-4 py-2.5 text-sm bg-white border border-[#c9dada] rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600 min-h-[42px]"
+                  />
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setMobileFiltersOpen((v) => !v)}
+                    className="lg:hidden inline-flex items-center gap-2 px-3.5 py-2.5 text-sm font-medium text-[#2c4a4e] bg-white border border-[#c9dada] rounded-lg min-h-[42px] cursor-pointer whitespace-nowrap"
+                  >
+                    <SlidersHorizontal className="w-4 h-4" />
+                    Filter
+                  </button>
+
+                  <select
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value as SortOption)}
+                    aria-label="Urutkan jurnal"
+                    className="flex-1 sm:flex-none px-3 py-2.5 text-sm bg-white border border-[#c9dada] rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600 min-h-[42px]"
+                  >
+                    <option value="sinta_asc">Urut: SINTA Tertinggi</option>
+                    <option value="sinta_desc">Urut: SINTA Terendah</option>
+                    <option value="apc_asc">Urut: APC Termurah</option>
+                    <option value="apc_desc">Urut: APC Termahal</option>
+                    <option value="name_asc">Urut: Nama (A–Z)</option>
+                    <option value="name_desc">Urut: Nama (Z–A)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div
+                className={`${
+                  mobileFiltersOpen ? 'grid' : 'hidden'
+                } lg:grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 pt-1`}
+              >
+                <select
+                  value={typeFilter}
+                  onChange={(e) => setTypeFilter(e.target.value)}
+                  aria-label="Filter jenis jurnal"
+                  className="px-3 py-2 text-sm bg-white border border-[#c9dada] rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600 min-h-[40px]"
+                >
+                  <option value="all">Semua Jenis</option>
+                  {JOURNAL_TYPES.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  value={fieldFilter}
+                  onChange={(e) => setFieldFilter(e.target.value)}
+                  aria-label="Filter bidang ilmu"
+                  className="px-3 py-2 text-sm bg-white border border-[#c9dada] rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600 min-h-[40px]"
+                >
+                  <option value="all">Semua Bidang</option>
+                  {JOURNAL_FIELDS.map((f) => (
+                    <option key={f} value={f}>
+                      {f}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  value={sintaFilter}
+                  onChange={(e) => setSintaFilter(e.target.value)}
+                  aria-label="Filter peringkat SINTA"
+                  className="px-3 py-2 text-sm bg-white border border-[#c9dada] rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600 min-h-[40px]"
+                >
+                  <option value="all">Semua SINTA</option>
+                  {SINTA_RANKS.map((r) => (
+                    <option key={r} value={String(r)}>
+                      SINTA {r}
+                    </option>
+                  ))}
+                  <option value="unverified">{UNVERIFIED_LABEL}</option>
+                </select>
+
+                <select
+                  value={monthFilter}
+                  onChange={(e) => setMonthFilter(e.target.value)}
+                  aria-label="Filter bulan terbit"
+                  className="px-3 py-2 text-sm bg-white border border-[#c9dada] rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600 min-h-[40px]"
+                >
+                  <option value="all">Semua Bulan Terbit</option>
+                  {MONTH_NAMES_ID.map((m, idx) => (
+                    <option key={m} value={String(idx + 1)}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  value={apcFilter}
+                  onChange={(e) => setApcFilter(e.target.value as ApcFilterRange)}
+                  aria-label="Filter rentang APC"
+                  className="px-3 py-2 text-sm bg-white border border-[#c9dada] rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600 min-h-[40px]"
+                >
+                  <option value="all">Semua Rentang APC</option>
+                  <option value="free">Gratis (Rp0)</option>
+                  <option value="lte_500k">&le; Rp500.000</option>
+                  <option value="500k_1500k">Rp500.001 – Rp1.500.000</option>
+                  <option value="gt_1500k">&gt; Rp1.500.000</option>
+                  <option value="unverified">{UNVERIFIED_LABEL}</option>
+                </select>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#5c7276] pt-1 border-t border-[#eef3f3]">
+                <span className="tabular-nums">
+                  Menampilkan <strong className="text-[#0f2a2e]">{filteredJournals.length}</strong>{' '}
+                  jurnal
+                  {loading ? ' · Memeriksa data terbaru...' : ''}
+                </span>
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    onClick={resetFilters}
+                    className="inline-flex items-center gap-1 text-teal-700 hover:text-teal-900 font-medium cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    Reset Filter
+                  </button>
+                )}
+              </div>
+            </section>
+
+            {/* Non-blocking Firestore Error Banner */}
+            {loadError && (
+              <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl border border-red-200 bg-red-50 text-red-950 text-sm">
+                <div className="flex items-start gap-2.5">
+                  <AlertTriangle className="w-4 h-4 text-red-700 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-medium">{loadError}</p>
+                    {quotaError && (
+                      <a
+                        href={getFirebaseUpgradeLink()}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-block text-xs font-medium text-teal-800 underline mt-1"
+                      >
+                        Lihat informasi kuota Firebase
+                      </a>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={loadJournalsData}
+                  className="px-3.5 py-1.5 text-xs font-medium text-white bg-teal-700 hover:bg-teal-800 rounded-lg cursor-pointer whitespace-nowrap"
+                >
+                  Coba Lagi
+                </button>
+              </div>
+            )}
+
+            {/* States: Empty / Data (always show 3 CONTOH when Firestore empty or unreachable) */}
+            {filteredJournals.length === 0 ? (
+              <div className="bg-white border border-[#d7e3e3] rounded-xl p-10 text-center space-y-3">
+                <h2 className="text-base font-semibold text-[#0f2a2e]">
+                  {activeTab === 'favorites'
+                    ? 'Belum ada jurnal favorit yang cocok'
+                    : 'Tidak ada jurnal yang sesuai filter'}
+                </h2>
+                <p className="text-sm text-[#4b6367] max-w-md mx-auto">
+                  {activeTab === 'favorites'
+                    ? 'Simpan jurnal dari katalog menggunakan ikon penanda agar mudah diakses kembali.'
+                    : 'Coba ubah kata kunci pencarian atau reset filter untuk melihat semua jurnal.'}
+                </p>
+                {hasActiveFilters ? (
+                  <button
+                    type="button"
+                    onClick={resetFilters}
+                    className="px-4 py-2 text-sm font-medium text-teal-800 bg-teal-50 border border-teal-200 hover:bg-teal-100 rounded-lg cursor-pointer"
+                  >
+                    Reset Filter
+                  </button>
+                ) : activeTab === 'favorites' ? (
+                  <button
+                    type="button"
+                    onClick={() => navigateTab('catalog')}
+                    className="px-4 py-2 text-sm font-medium text-white bg-teal-700 hover:bg-teal-800 rounded-lg cursor-pointer"
+                  >
+                    Jelajahi Katalog
+                  </button>
+                ) : null}
+              </div>
+            ) : (
+              <>
+                {/* Desktop Table View (>= lg) */}
+                <div className="hidden lg:block bg-white border border-[#d7e3e3] rounded-xl overflow-hidden">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse">
+                      <thead className="bg-[#fbfdfd] border-b border-[#e4eeee]">
+                        <tr className="text-xs font-semibold text-[#5c7276]">
+                          <th className="py-3.5 px-4">Jurnal &amp; Penerbit</th>
+                          <th className="py-3.5 px-4">Jenis / Bidang</th>
+                          <th className="py-3.5 px-4">SINTA &amp; Akreditasi</th>
+                          <th className="py-3.5 px-4">Periode Terbit</th>
+                          <th className="py-3.5 px-4 text-right">APC</th>
+                          <th className="py-3.5 px-4 text-right">Aksi</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#eef3f3] text-sm">
+                        {filteredJournals.map((j) => {
+                          const apc = formatApc(j.apcAmount, j.apcCurrency);
+                          const isFav = favorites.includes(j.id);
+                          const isCmp = compareIds.includes(j.id);
+                          const mailto = buildEditorMailto(j);
+
+                          return (
+                            <tr
+                              key={j.id}
+                              onClick={() => setSelectedJournalId(j.id)}
+                              className="hover:bg-[#f4fafa] transition-colors cursor-pointer"
+                            >
+                              <td className="py-4 px-4 max-w-sm align-top">
+                                <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                                  {j.isSample && <SampleLabel />}
+                                  <span className="font-semibold text-[#0f2a2e] leading-snug">
+                                    {j.name}
+                                  </span>
+                                </div>
+                                <p className="text-xs text-[#5c7276]">
+                                  {j.publisher || UNVERIFIED_LABEL}
+                                  <span aria-hidden="true"> · </span>
+                                  <span className="font-mono tabular-nums">
+                                    e-ISSN: {j.eIssn || UNVERIFIED_LABEL}
+                                  </span>
+                                </p>
+                              </td>
+
+                              <td className="py-4 px-4 align-top whitespace-nowrap">
+                                <p className="text-sm text-[#0f2a2e]">{j.field}</p>
+                                <p className="text-xs text-[#5c7276] mt-0.5">{j.type}</p>
+                              </td>
+
+                              <td className="py-4 px-4 align-top">
+                                <div className="space-y-1.5">
+                                  <SintaBadge rank={j.sintaRank} />
+                                  <div>
+                                    <AccreditationWarning
+                                      validUntil={j.accreditationValidUntil}
+                                      compact
+                                    />
+                                  </div>
+                                </div>
+                              </td>
+
+                              <td className="py-4 px-4 align-top whitespace-nowrap">
+                                <p
+                                  className={`text-sm tabular-nums ${
+                                    j.publicationFrequencyPerYear
+                                      ? 'text-[#0f2a2e]'
+                                      : 'text-xs text-[#647b7f]'
+                                  }`}
+                                >
+                                  {formatFrequency(j.publicationFrequencyPerYear)}
+                                </p>
+                                <p className="text-xs text-[#5c7276] mt-0.5">
+                                  {formatMonths(j.publicationMonths, 'short')}
+                                </p>
+                              </td>
+
+                              <td className="py-4 px-4 align-top text-right whitespace-nowrap">
+                                <p
+                                  className={`tabular-nums ${
+                                    apc.isUnverified
+                                      ? 'text-xs text-[#647b7f]'
+                                      : apc.isFree
+                                        ? 'text-sm font-semibold text-teal-700'
+                                        : 'text-sm font-semibold text-[#0f2a2e]'
+                                  }`}
+                                >
+                                  {apc.primary}
+                                </p>
+                                {j.lastVerifiedAt && (
+                                  <p className="text-[11px] text-[#647b7f] tabular-nums mt-0.5">
+                                    Verif: {formatDateId(j.lastVerifiedAt)}
+                                  </p>
+                                )}
+                              </td>
+
+                              <td
+                                className="py-4 px-4 align-top text-right whitespace-nowrap"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <div className="inline-flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleFavorite(j.id)}
+                                    title={isFav ? 'Hapus dari favorit' : 'Simpan favorit'}
+                                    aria-label={isFav ? 'Hapus dari favorit' : 'Simpan favorit'}
+                                    className={`p-2 rounded-lg border transition-colors cursor-pointer ${
+                                      isFav
+                                        ? 'bg-teal-50 text-teal-700 border-teal-300'
+                                        : 'bg-white text-[#5c7276] border-[#d7e3e3] hover:text-teal-700 hover:bg-[#f2f7f7]'
+                                    }`}
+                                  >
+                                    <Bookmark
+                                      className={`w-4 h-4 ${isFav ? 'fill-teal-700' : ''}`}
+                                    />
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleCompare(j.id)}
+                                    title={
+                                      isCmp
+                                        ? 'Hapus dari perbandingan'
+                                        : 'Pilih untuk dibandingkan'
+                                    }
+                                    aria-label={
+                                      isCmp
+                                        ? 'Hapus dari perbandingan'
+                                        : 'Pilih untuk dibandingkan'
+                                    }
+                                    className={`p-2 rounded-lg border transition-colors cursor-pointer ${
+                                      isCmp
+                                        ? 'bg-teal-700 text-white border-teal-700'
+                                        : 'bg-white text-[#5c7276] border-[#d7e3e3] hover:text-teal-700 hover:bg-[#f2f7f7]'
+                                    }`}
+                                  >
+                                    <GitCompareArrows className="w-4 h-4" />
+                                  </button>
+
+                                  {mailto && (
+                                    <a
+                                      href={mailto}
+                                      title="Email editor"
+                                      aria-label={`Email editor ${j.name}`}
+                                      className="p-2 rounded-lg border border-[#d7e3e3] bg-white text-[#5c7276] hover:text-teal-700 hover:bg-[#f2f7f7] transition-colors"
+                                    >
+                                      <Mail className="w-4 h-4" />
+                                    </a>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* Mobile & Tablet Card View (< lg) */}
+                <div className="lg:hidden grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {filteredJournals.map((j) => {
+                    const apc = formatApc(j.apcAmount, j.apcCurrency);
+                    const isFav = favorites.includes(j.id);
+                    const isCmp = compareIds.includes(j.id);
+
+                    return (
+                      <article
+                        key={j.id}
+                        className="bg-white border border-[#d7e3e3] rounded-xl p-5 flex flex-col gap-4"
+                      >
+                        <div className="space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5">
+                              <SintaBadge rank={j.sintaRank} />
+                              {j.isSample && <SampleLabel />}
+                            </div>
+                            <span className="text-xs text-[#5c7276]">{j.type}</span>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => setSelectedJournalId(j.id)}
+                            className="text-left text-base font-semibold text-[#0f2a2e] hover:text-teal-700 leading-snug cursor-pointer block"
+                          >
+                            {j.name}
+                          </button>
+
+                          <p className="text-xs text-[#5c7276]">
+                            {j.field} · {j.publisher || UNVERIFIED_LABEL}
+                          </p>
+                        </div>
+
+                        <dl className="grid grid-cols-2 gap-3 text-xs pt-3 border-t border-[#eef3f3]">
+                          <div>
+                            <dt className="text-[#5c7276]">APC</dt>
+                            <dd
+                              className={`mt-0.5 tabular-nums font-semibold ${
+                                apc.isUnverified
+                                  ? 'text-[#647b7f] font-normal'
+                                  : apc.isFree
+                                    ? 'text-teal-700'
+                                    : 'text-[#0f2a2e]'
+                              }`}
+                            >
+                              {apc.primary}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt className="text-[#5c7276]">Bulan Terbit</dt>
+                            <dd className="mt-0.5 text-[#0f2a2e]">
+                              {formatMonths(j.publicationMonths, 'short')}
+                            </dd>
+                          </div>
+                          <div className="col-span-2">
+                            <dt className="text-[#5c7276] mb-0.5">Akreditasi</dt>
+                            <dd>
+                              <AccreditationWarning
+                                validUntil={j.accreditationValidUntil}
+                                compact
+                              />
+                            </dd>
+                          </div>
+                        </dl>
+
+                        <div className="flex items-center justify-between gap-2 pt-3 border-t border-[#eef3f3] mt-auto">
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => toggleFavorite(j.id)}
+                              className={`inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium rounded-lg border min-h-[40px] cursor-pointer ${
+                                isFav
+                                  ? 'bg-teal-50 text-teal-800 border-teal-300'
+                                  : 'bg-white text-[#315054] border-[#d3e0e0]'
+                              }`}
+                            >
+                              <Bookmark
+                                className={`w-3.5 h-3.5 ${isFav ? 'fill-teal-700' : ''}`}
+                              />
+                              Favorit
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => toggleCompare(j.id)}
+                              className={`inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium rounded-lg border min-h-[40px] cursor-pointer ${
+                                isCmp
+                                  ? 'bg-teal-700 text-white border-teal-700'
+                                  : 'bg-white text-[#315054] border-[#d3e0e0]'
+                              }`}
+                            >
+                              <GitCompareArrows className="w-3.5 h-3.5" />
+                              Banding
+                            </button>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => setSelectedJournalId(j.id)}
+                            className="inline-flex items-center gap-0.5 text-xs font-semibold text-teal-700 hover:text-teal-900 min-h-[40px] px-1 cursor-pointer"
+                          >
+                            Detail
+                            <ChevronRight className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+          </div>
+        )}
+      </main>
+
+      {/* Compact Sticky Compare Bar (stays well under 15% mobile height) */}
+      {compareIds.length > 0 && activeTab !== 'compare' && !selectedJournal && (
+        <div className="sticky bottom-0 z-20 bg-teal-900 text-white border-t border-teal-800">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3">
+            <span className="text-xs sm:text-sm font-medium tabular-nums truncate">
+              {compareIds.length}/{MAX_COMPARE_ITEMS} jurnal dipilih untuk dibandingkan
+            </span>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setCompareIds([])}
+                className="px-2.5 py-1.5 text-xs text-teal-100 hover:text-white cursor-pointer"
+              >
+                Reset
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateTab('compare')}
+                className="px-3.5 py-1.5 text-xs font-semibold bg-white text-teal-900 hover:bg-teal-50 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+              >
+                Bandingkan Sekarang
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Quiet Footer */}
+      <footer className="bg-white border-t border-[#e1ebeb] mt-auto">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs text-[#5c7276]">
+          <p>&copy; {new Date().getFullYear()} Pilih Jurnal Kesehatan</p>
+          <p>
+            Selalu konfirmasi status akreditasi SINTA, APC, dan pedoman penulis pada situs resmi jurnal sebelum mengirim naskah.
+          </p>
+        </div>
+      </footer>
+
+      {/* Toast Notification */}
+      {toast && (
+        <div
+          role="status"
+          className={`fixed bottom-16 right-4 z-50 max-w-sm flex items-center gap-3 px-4 py-3 rounded-lg border text-sm shadow-sm ${
+            toast.tone === 'error'
+              ? 'bg-red-50 text-red-900 border-red-200'
+              : 'bg-white text-[#0f2a2e] border-teal-300'
+          }`}
+        >
+          <span className="flex-1">{toast.message}</span>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            aria-label="Tutup pemberitahuan"
+            className="text-[#5c7276] hover:text-[#0f2a2e] cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
