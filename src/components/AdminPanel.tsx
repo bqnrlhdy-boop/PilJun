@@ -40,6 +40,7 @@ import {
   IMPORT_BATCH_SIZE,
   REQUIRED_CSV_COLUMNS,
   UNVERIFIED_LABEL,
+  isAuthorizedAdminEmail,
   type CsvImportProgress,
   type CsvImportReport,
   type JournalInput,
@@ -170,6 +171,11 @@ export function AdminPanel({
   }
 
   if (!isAdmin) {
+    const isListedButUnverified =
+      !user.emailVerified &&
+      isAuthorizedAdminEmail(
+        user.email ?? user.providerData?.find((provider) => Boolean(provider.email))?.email ?? null,
+      );
     return (
       <div className="space-y-4">
         {backButton}
@@ -178,9 +184,22 @@ export function AdminPanel({
             <AlertTriangle className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="text-lg font-bold text-[#0f2942]">Akses Admin Diperlukan</h1>
+            <h1 className="text-lg font-bold text-[#0f2942]">
+              {isListedButUnverified ? 'Verifikasi Email Diperlukan' : 'Akses Admin Diperlukan'}
+            </h1>
             <p className="text-sm text-slate-600 mt-2 leading-relaxed">
-              Akun <span className="font-medium text-[#0f2942]">{user.email}</span> belum terdaftar sebagai admin pengelola katalog.
+              {isListedButUnverified ? (
+                <>
+                  Akun <span className="font-medium text-[#0f2942]">{user.email}</span> terdaftar
+                  sebagai admin, namun status email belum terverifikasi oleh Firebase Auth. Silakan
+                  keluar lalu masuk kembali menggunakan akun Google yang sudah terverifikasi.
+                </>
+              ) : (
+                <>
+                  Akun <span className="font-medium text-[#0f2942]">{user.email}</span> belum
+                  terdaftar sebagai admin pengelola katalog.
+                </>
+              )}
             </p>
             <p className="text-xs font-mono text-slate-600 mt-3 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 break-all">
               UID: {user.uid}

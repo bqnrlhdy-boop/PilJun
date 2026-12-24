@@ -198,26 +198,38 @@ export default function App() {
       setAuthReady(true);
       return;
     }
+    let cancelled = false;
+    let checkSeq = 0;
     setAuthReady(false);
     try {
       const unsubscribe = onAuthStateChanged(
         auth,
         async (currentUser) => {
+          const seq = ++checkSeq;
+          setAuthReady(false);
           setUser(currentUser);
           if (currentUser) {
             const adminOk = await checkAdminAccess(currentUser);
-            setIsAdmin(adminOk);
-          } else {
+            if (!cancelled && seq === checkSeq) {
+              setIsAdmin(adminOk);
+              setAuthReady(true);
+            }
+          } else if (!cancelled && seq === checkSeq) {
             setIsAdmin(false);
+            setAuthReady(true);
           }
-          setAuthReady(true);
         },
         (error) => {
           console.error('Auth listener error:', error);
-          setAuthReady(true);
+          if (!cancelled) {
+            setAuthReady(true);
+          }
         },
       );
-      return unsubscribe;
+      return () => {
+        cancelled = true;
+        unsubscribe();
+      };
     } catch (error) {
       console.error('Failed to attach auth listener:', error);
       setAuthReady(true);
@@ -230,10 +242,21 @@ export default function App() {
       return;
     }
     try {
-      await signInWithPopup(auth, googleProvider);
-      notify('Berhasil masuk ke akun Google.', 'success');
+      setAuthReady(false);
+      const credential = await signInWithPopup(auth, googleProvider);
+      setUser(credential.user);
+      const adminOk = await checkAdminAccess(credential.user);
+      setIsAdmin(adminOk);
+      setAuthReady(true);
+      notify(
+        adminOk
+          ? 'Berhasil masuk ke panel Admin.'
+          : 'Berhasil masuk ke akun Google.',
+        'success',
+      );
     } catch (error) {
       console.error('Sign in failed:', error);
+      setAuthReady(true);
       notify('Gagal masuk dengan akun Google. Pastikan popup tidak diblokir.', 'error');
     }
   };

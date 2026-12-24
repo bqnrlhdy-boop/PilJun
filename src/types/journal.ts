@@ -196,6 +196,17 @@ export const ADMIN_EMAILS: readonly string[] = [
   'bqnrlhdy@gmail.com',
   'maslalu211@gmail.com',
 ];
+
+export function normalizeEmail(email: string | null | undefined): string {
+  return typeof email === 'string' ? email.toLowerCase().trim() : '';
+}
+
+export function isAuthorizedAdminEmail(email: string | null | undefined): boolean {
+  const normalized = normalizeEmail(email);
+  if (!normalized) return false;
+  return ADMIN_EMAILS.some((adminEmail) => normalizeEmail(adminEmail) === normalized);
+}
+
 export const MAX_COMPARE_ITEMS = 3;
 export const UNVERIFIED_LABEL = 'Belum diverifikasi';
 export const IMPORT_BATCH_SIZE = 500;
