@@ -3,13 +3,19 @@
 @theme {
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --color-navy-950: #091827;
+  --color-navy-900: #0f2942;
+  --color-navy-800: #13315c;
+  --color-navy-700: #1b4379;
+  --color-navy-100: #e6eef6;
+  --color-navy-50: #f0f5fa;
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
-    background-color: #f6f9f9;
-    color: #0f2a2e;
+    background-color: #f8fafc;
+    color: #0f2942;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -17,8 +23,8 @@
   body {
     margin: 0;
     min-height: 100vh;
-    background-color: #f6f9f9;
-    color: #0f2a2e;
+    background-color: #f8fafc;
+    color: #0f2942;
   }
 
   h1, h2, h3 {
@@ -26,7 +32,7 @@
   }
 
   button, a, select, input, textarea {
-    outline-color: #0f766e;
+    outline-color: #13315c;
   }
 }
 

@@ -353,15 +353,15 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#f6f9f9] text-[#0f2a2e]">
+    <div className="min-h-screen flex flex-col bg-[#f8fafc] text-[#0f2942]">
       {/* Strict 3-Zone Top Bar */}
-      <header className="sticky top-0 z-30 bg-white border-b border-[#d7e3e3]">
+      <header className="sticky top-0 z-30 bg-[#0f2942] text-white border-b border-[#091827]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4 sm:gap-8">
           {/* Zone 1: Single-line Wordmark */}
           <button
             type="button"
             onClick={() => navigateTab('catalog')}
-            className="text-base sm:text-lg font-bold tracking-tight text-teal-800 whitespace-nowrap shrink-0 cursor-pointer"
+            className="text-base sm:text-lg font-bold tracking-tight text-white hover:text-slate-200 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             Pilih Jurnal Kesehatan
           </button>
@@ -390,8 +390,8 @@ export default function App() {
                   onClick={() => navigateTab(nav.id)}
                   className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     active
-                      ? 'text-teal-800 border-teal-700'
-                      : 'text-[#4b6367] border-transparent hover:text-[#0f2a2e] hover:border-[#b7cece]'
+                      ? 'text-white border-white font-semibold'
+                      : 'text-slate-300 border-transparent hover:text-white hover:border-slate-400'
                   }`}
                 >
                   {nav.label}
@@ -406,7 +406,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleSignOut}
-                className="px-3.5 py-2 text-xs font-medium text-[#2c4a4e] bg-white border border-[#cddcdc] hover:bg-[#f2f7f7] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[38px]"
+                className="px-3.5 py-2 text-xs font-medium text-white bg-white/10 border border-white/25 hover:bg-white/20 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[38px]"
               >
                 Keluar
               </button>
@@ -414,7 +414,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => navigateTab('admin')}
-                className="px-3.5 py-2 text-xs font-medium text-white bg-teal-700 hover:bg-teal-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[38px]"
+                className="px-3.5 py-2 text-xs font-semibold text-[#0f2942] bg-white hover:bg-[#e6eef6] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[38px]"
               >
                 Masuk Admin
               </button>
@@ -423,7 +423,7 @@ export default function App() {
         </div>
 
         {/* Mobile Nav Strip (compact, single line) */}
-        <nav className="md:hidden flex items-center gap-1 px-4 pb-2 overflow-x-auto border-t border-[#eef3f3] pt-1.5">
+        <nav className="md:hidden flex items-center gap-1 px-4 pb-2 overflow-x-auto border-t border-white/15 pt-1.5">
           {(
             [
               { id: 'catalog', label: 'Katalog' },
@@ -446,8 +446,8 @@ export default function App() {
                 onClick={() => navigateTab(nav.id)}
                 className={`px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap shrink-0 cursor-pointer ${
                   active
-                    ? 'bg-teal-50 text-teal-800'
-                    : 'text-[#4b6367] hover:text-[#0f2a2e]'
+                    ? 'bg-white text-[#0f2942] font-semibold'
+                    : 'text-slate-200 hover:text-white hover:bg-white/10'
                 }`}
               >
                 {nav.label}
@@ -493,12 +493,12 @@ export default function App() {
           <div className="space-y-6">
             {/* Editorial Intro */}
             <section className="space-y-2">
-              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#0f2a2e]">
+              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#0f2942]">
                 {activeTab === 'favorites'
                   ? 'Jurnal Favorit Tersimpan'
                   : 'Direktori Jurnal Penelitian & Pengabdian Kesehatan'}
               </h1>
-              <p className="text-sm sm:text-base text-[#4b6367] max-w-2xl leading-relaxed">
+              <p className="text-sm sm:text-base text-slate-600 max-w-2xl leading-relaxed">
                 {activeTab === 'favorites'
                   ? 'Daftar jurnal yang Anda simpan di perangkat ini untuk ditinjau atau dibandingkan kembali.'
                   : 'Bantu dosen, peneliti, dan mahasiswa membandingkan peringkat SINTA, masa berlaku akreditasi, jadwal terbit, APC, serta kontak resmi editor.'}
@@ -533,17 +533,17 @@ export default function App() {
             )}
 
             {/* Search & Filters */}
-            <section className="bg-white border border-[#d7e3e3] rounded-xl p-4 sm:p-5 space-y-4">
+            <section className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4">
               <div className="flex flex-col sm:flex-row gap-3">
                 <div className="relative flex-1">
-                  <Search className="w-4 h-4 text-[#647b7f] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="search"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Cari nama jurnal, penerbit, bidang, atau e-ISSN..."
                     aria-label="Cari jurnal"
-                    className="w-full pl-10 pr-4 py-2.5 text-sm bg-white border border-[#c9dada] rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600 min-h-[42px]"
+                    className="w-full pl-10 pr-4 py-2.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#13315c] focus:border-[#13315c] min-h-[42px]"
                   />
                 </div>
 
@@ -551,7 +551,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setMobileFiltersOpen((v) => !v)}
-                    className="lg:hidden inline-flex items-center gap-2 px-3.5 py-2.5 text-sm font-medium text-[#2c4a4e] bg-white border border-[#c9dada] rounded-lg min-h-[42px] cursor-pointer whitespace-nowrap"
+                    className="lg:hidden inline-flex items-center gap-2 px-3.5 py-2.5 text-sm font-medium text-[#1e3a5f] bg-white border border-slate-300 hover:bg-slate-50 rounded-lg min-h-[42px] cursor-pointer whitespace-nowrap"
                   >
                     <SlidersHorizontal className="w-4 h-4" />
                     Filter
@@ -561,7 +561,7 @@ export default function App() {
                     value={sortBy}
                     onChange={(e) => setSortBy(e.target.value as SortOption)}
                     aria-label="Urutkan jurnal"
-                    className="flex-1 sm:flex-none px-3 py-2.5 text-sm bg-white border border-[#c9dada] rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600 min-h-[42px]"
+                    className="flex-1 sm:flex-none px-3 py-2.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#13315c] focus:border-[#13315c] min-h-[42px]"
                   >
                     <option value="sinta_asc">Urut: SINTA Tertinggi</option>
                     <option value="sinta_desc">Urut: SINTA Terendah</option>
@@ -582,7 +582,7 @@ export default function App() {
                   value={typeFilter}
                   onChange={(e) => setTypeFilter(e.target.value)}
                   aria-label="Filter jenis jurnal"
-                  className="px-3 py-2 text-sm bg-white border border-[#c9dada] rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600 min-h-[40px]"
+                  className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#13315c] focus:border-[#13315c] min-h-[40px]"
                 >
                   <option value="all">Semua Jenis</option>
                   {JOURNAL_TYPES.map((t) => (
@@ -596,7 +596,7 @@ export default function App() {
                   value={fieldFilter}
                   onChange={(e) => setFieldFilter(e.target.value)}
                   aria-label="Filter bidang ilmu"
-                  className="px-3 py-2 text-sm bg-white border border-[#c9dada] rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600 min-h-[40px]"
+                  className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#13315c] focus:border-[#13315c] min-h-[40px]"
                 >
                   <option value="all">Semua Bidang</option>
                   {JOURNAL_FIELDS.map((f) => (
@@ -610,7 +610,7 @@ export default function App() {
                   value={sintaFilter}
                   onChange={(e) => setSintaFilter(e.target.value)}
                   aria-label="Filter peringkat SINTA"
-                  className="px-3 py-2 text-sm bg-white border border-[#c9dada] rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600 min-h-[40px]"
+                  className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#13315c] focus:border-[#13315c] min-h-[40px]"
                 >
                   <option value="all">Semua SINTA</option>
                   {SINTA_RANKS.map((r) => (
@@ -625,7 +625,7 @@ export default function App() {
                   value={monthFilter}
                   onChange={(e) => setMonthFilter(e.target.value)}
                   aria-label="Filter bulan terbit"
-                  className="px-3 py-2 text-sm bg-white border border-[#c9dada] rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600 min-h-[40px]"
+                  className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#13315c] focus:border-[#13315c] min-h-[40px]"
                 >
                   <option value="all">Semua Bulan Terbit</option>
                   {MONTH_NAMES_ID.map((m, idx) => (
@@ -639,7 +639,7 @@ export default function App() {
                   value={apcFilter}
                   onChange={(e) => setApcFilter(e.target.value as ApcFilterRange)}
                   aria-label="Filter rentang APC"
-                  className="px-3 py-2 text-sm bg-white border border-[#c9dada] rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-600 min-h-[40px]"
+                  className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#13315c] focus:border-[#13315c] min-h-[40px]"
                 >
                   <option value="all">Semua Rentang APC</option>
                   <option value="free">Gratis (Rp0)</option>
@@ -650,9 +650,9 @@ export default function App() {
                 </select>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#5c7276] pt-1 border-t border-[#eef3f3]">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 pt-1 border-t border-slate-100">
                 <span className="tabular-nums">
-                  Menampilkan <strong className="text-[#0f2a2e]">{filteredJournals.length}</strong>{' '}
+                  Menampilkan <strong className="text-[#0f2942]">{filteredJournals.length}</strong>{' '}
                   jurnal
                   {loading ? ' · Memeriksa data terbaru...' : ''}
                 </span>
@@ -660,7 +660,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={resetFilters}
-                    className="inline-flex items-center gap-1 text-teal-700 hover:text-teal-900 font-medium cursor-pointer"
+                    className="inline-flex items-center gap-1 text-[#13315c] hover:text-[#0f2942] font-medium cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     Reset Filter
@@ -681,7 +681,7 @@ export default function App() {
                         href={getFirebaseUpgradeLink()}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-block text-xs font-medium text-teal-800 underline mt-1"
+                        className="inline-block text-xs font-medium text-[#13315c] underline mt-1"
                       >
                         Lihat informasi kuota Firebase
                       </a>
@@ -691,7 +691,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={loadJournalsData}
-                  className="px-3.5 py-1.5 text-xs font-medium text-white bg-teal-700 hover:bg-teal-800 rounded-lg cursor-pointer whitespace-nowrap"
+                  className="px-3.5 py-1.5 text-xs font-medium text-white bg-[#13315c] hover:bg-[#0f2942] rounded-lg cursor-pointer whitespace-nowrap"
                 >
                   Coba Lagi
                 </button>
@@ -700,13 +700,13 @@ export default function App() {
 
             {/* States: Empty / Data (always show 3 CONTOH when Firestore empty or unreachable) */}
             {filteredJournals.length === 0 ? (
-              <div className="bg-white border border-[#d7e3e3] rounded-xl p-10 text-center space-y-3">
-                <h2 className="text-base font-semibold text-[#0f2a2e]">
+              <div className="bg-white border border-slate-200 rounded-xl p-10 text-center space-y-3">
+                <h2 className="text-base font-semibold text-[#0f2942]">
                   {activeTab === 'favorites'
                     ? 'Belum ada jurnal favorit yang cocok'
                     : 'Tidak ada jurnal yang sesuai filter'}
                 </h2>
-                <p className="text-sm text-[#4b6367] max-w-md mx-auto">
+                <p className="text-sm text-slate-600 max-w-md mx-auto">
                   {activeTab === 'favorites'
                     ? 'Simpan jurnal dari katalog menggunakan ikon penanda agar mudah diakses kembali.'
                     : 'Coba ubah kata kunci pencarian atau reset filter untuk melihat semua jurnal.'}
@@ -715,7 +715,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={resetFilters}
-                    className="px-4 py-2 text-sm font-medium text-teal-800 bg-teal-50 border border-teal-200 hover:bg-teal-100 rounded-lg cursor-pointer"
+                    className="px-4 py-2 text-sm font-medium text-[#0f2942] bg-[#f0f5fa] border border-[#bdd0e4] hover:bg-[#e6eef6] rounded-lg cursor-pointer"
                   >
                     Reset Filter
                   </button>
@@ -723,7 +723,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => navigateTab('catalog')}
-                    className="px-4 py-2 text-sm font-medium text-white bg-teal-700 hover:bg-teal-800 rounded-lg cursor-pointer"
+                    className="px-4 py-2 text-sm font-medium text-white bg-[#13315c] hover:bg-[#0f2942] rounded-lg cursor-pointer"
                   >
                     Jelajahi Katalog
                   </button>
@@ -732,11 +732,11 @@ export default function App() {
             ) : (
               <>
                 {/* Desktop Table View (>= lg) */}
-                <div className="hidden lg:block bg-white border border-[#d7e3e3] rounded-xl overflow-hidden">
+                <div className="hidden lg:block bg-white border border-slate-200 rounded-xl overflow-hidden">
                   <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse">
-                      <thead className="bg-[#fbfdfd] border-b border-[#e4eeee]">
-                        <tr className="text-xs font-semibold text-[#5c7276]">
+                      <thead className="bg-[#f4f7fa] border-b border-slate-200">
+                        <tr className="text-xs font-semibold text-slate-600">
                           <th className="py-3.5 px-4">Jurnal &amp; Penerbit</th>
                           <th className="py-3.5 px-4">Jenis / Bidang</th>
                           <th className="py-3.5 px-4">SINTA &amp; Akreditasi</th>
@@ -745,7 +745,7 @@ export default function App() {
                           <th className="py-3.5 px-4 text-right">Aksi</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#eef3f3] text-sm">
+                      <tbody className="divide-y divide-slate-100 text-sm">
                         {filteredJournals.map((j) => {
                           const apc = formatApc(j.apcAmount, j.apcCurrency);
                           const isFav = favorites.includes(j.id);
@@ -756,16 +756,16 @@ export default function App() {
                             <tr
                               key={j.id}
                               onClick={() => setSelectedJournalId(j.id)}
-                              className="hover:bg-[#f4fafa] transition-colors cursor-pointer"
+                              className="hover:bg-[#f0f5fa] transition-colors cursor-pointer"
                             >
                               <td className="py-4 px-4 max-w-sm align-top">
                                 <div className="flex flex-wrap items-center gap-1.5 mb-1">
                                   {j.isSample && <SampleLabel />}
-                                  <span className="font-semibold text-[#0f2a2e] leading-snug">
+                                  <span className="font-semibold text-[#0f2942] leading-snug">
                                     {j.name}
                                   </span>
                                 </div>
-                                <p className="text-xs text-[#5c7276]">
+                                <p className="text-xs text-slate-500">
                                   {j.publisher || UNVERIFIED_LABEL}
                                   <span aria-hidden="true"> · </span>
                                   <span className="font-mono tabular-nums">
@@ -775,8 +775,8 @@ export default function App() {
                               </td>
 
                               <td className="py-4 px-4 align-top whitespace-nowrap">
-                                <p className="text-sm text-[#0f2a2e]">{j.field}</p>
-                                <p className="text-xs text-[#5c7276] mt-0.5">{j.type}</p>
+                                <p className="text-sm text-[#0f2942]">{j.field}</p>
+                                <p className="text-xs text-slate-500 mt-0.5">{j.type}</p>
                               </td>
 
                               <td className="py-4 px-4 align-top">
@@ -795,13 +795,13 @@ export default function App() {
                                 <p
                                   className={`text-sm tabular-nums ${
                                     j.publicationFrequencyPerYear
-                                      ? 'text-[#0f2a2e]'
-                                      : 'text-xs text-[#647b7f]'
+                                      ? 'text-[#0f2942]'
+                                      : 'text-xs text-slate-500'
                                   }`}
                                 >
                                   {formatFrequency(j.publicationFrequencyPerYear)}
                                 </p>
-                                <p className="text-xs text-[#5c7276] mt-0.5">
+                                <p className="text-xs text-slate-500 mt-0.5">
                                   {formatMonths(j.publicationMonths, 'short')}
                                 </p>
                               </td>
@@ -810,16 +810,16 @@ export default function App() {
                                 <p
                                   className={`tabular-nums ${
                                     apc.isUnverified
-                                      ? 'text-xs text-[#647b7f]'
+                                      ? 'text-xs text-slate-500'
                                       : apc.isFree
-                                        ? 'text-sm font-semibold text-teal-700'
-                                        : 'text-sm font-semibold text-[#0f2a2e]'
+                                        ? 'text-sm font-semibold text-emerald-700'
+                                        : 'text-sm font-semibold text-[#0f2942]'
                                   }`}
                                 >
                                   {apc.primary}
                                 </p>
                                 {j.lastVerifiedAt && (
-                                  <p className="text-[11px] text-[#647b7f] tabular-nums mt-0.5">
+                                  <p className="text-[11px] text-slate-500 tabular-nums mt-0.5">
                                     Verif: {formatDateId(j.lastVerifiedAt)}
                                   </p>
                                 )}
@@ -837,12 +837,12 @@ export default function App() {
                                     aria-label={isFav ? 'Hapus dari favorit' : 'Simpan favorit'}
                                     className={`p-2 rounded-lg border transition-colors cursor-pointer ${
                                       isFav
-                                        ? 'bg-teal-50 text-teal-700 border-teal-300'
-                                        : 'bg-white text-[#5c7276] border-[#d7e3e3] hover:text-teal-700 hover:bg-[#f2f7f7]'
+                                        ? 'bg-[#e6eef6] text-[#0f2942] border-[#9db5ce]'
+                                        : 'bg-white text-slate-500 border-slate-200 hover:text-[#13315c] hover:bg-slate-50'
                                     }`}
                                   >
                                     <Bookmark
-                                      className={`w-4 h-4 ${isFav ? 'fill-teal-700' : ''}`}
+                                      className={`w-4 h-4 ${isFav ? 'fill-[#13315c]' : ''}`}
                                     />
                                   </button>
 
@@ -861,8 +861,8 @@ export default function App() {
                                     }
                                     className={`p-2 rounded-lg border transition-colors cursor-pointer ${
                                       isCmp
-                                        ? 'bg-teal-700 text-white border-teal-700'
-                                        : 'bg-white text-[#5c7276] border-[#d7e3e3] hover:text-teal-700 hover:bg-[#f2f7f7]'
+                                        ? 'bg-[#13315c] text-white border-[#13315c]'
+                                        : 'bg-white text-slate-500 border-slate-200 hover:text-[#13315c] hover:bg-slate-50'
                                     }`}
                                   >
                                     <GitCompareArrows className="w-4 h-4" />
@@ -873,7 +873,7 @@ export default function App() {
                                       href={mailto}
                                       title="Email editor"
                                       aria-label={`Email editor ${j.name}`}
-                                      className="p-2 rounded-lg border border-[#d7e3e3] bg-white text-[#5c7276] hover:text-teal-700 hover:bg-[#f2f7f7] transition-colors"
+                                      className="p-2 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-[#13315c] hover:bg-slate-50 transition-colors"
                                     >
                                       <Mail className="w-4 h-4" />
                                     </a>
@@ -898,7 +898,7 @@ export default function App() {
                     return (
                       <article
                         key={j.id}
-                        className="bg-white border border-[#d7e3e3] rounded-xl p-5 flex flex-col gap-4"
+                        className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col gap-4"
                       >
                         <div className="space-y-2">
                           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -906,45 +906,45 @@ export default function App() {
                               <SintaBadge rank={j.sintaRank} />
                               {j.isSample && <SampleLabel />}
                             </div>
-                            <span className="text-xs text-[#5c7276]">{j.type}</span>
+                            <span className="text-xs text-slate-500">{j.type}</span>
                           </div>
 
                           <button
                             type="button"
                             onClick={() => setSelectedJournalId(j.id)}
-                            className="text-left text-base font-semibold text-[#0f2a2e] hover:text-teal-700 leading-snug cursor-pointer block"
+                            className="text-left text-base font-semibold text-[#0f2942] hover:text-[#1b4379] leading-snug cursor-pointer block"
                           >
                             {j.name}
                           </button>
 
-                          <p className="text-xs text-[#5c7276]">
+                          <p className="text-xs text-slate-500">
                             {j.field} · {j.publisher || UNVERIFIED_LABEL}
                           </p>
                         </div>
 
-                        <dl className="grid grid-cols-2 gap-3 text-xs pt-3 border-t border-[#eef3f3]">
+                        <dl className="grid grid-cols-2 gap-3 text-xs pt-3 border-t border-slate-100">
                           <div>
-                            <dt className="text-[#5c7276]">APC</dt>
+                            <dt className="text-slate-500">APC</dt>
                             <dd
                               className={`mt-0.5 tabular-nums font-semibold ${
                                 apc.isUnverified
-                                  ? 'text-[#647b7f] font-normal'
+                                  ? 'text-slate-500 font-normal'
                                   : apc.isFree
-                                    ? 'text-teal-700'
-                                    : 'text-[#0f2a2e]'
+                                    ? 'text-emerald-700'
+                                    : 'text-[#0f2942]'
                               }`}
                             >
                               {apc.primary}
                             </dd>
                           </div>
                           <div>
-                            <dt className="text-[#5c7276]">Bulan Terbit</dt>
-                            <dd className="mt-0.5 text-[#0f2a2e]">
+                            <dt className="text-slate-500">Bulan Terbit</dt>
+                            <dd className="mt-0.5 text-[#0f2942]">
                               {formatMonths(j.publicationMonths, 'short')}
                             </dd>
                           </div>
                           <div className="col-span-2">
-                            <dt className="text-[#5c7276] mb-0.5">Akreditasi</dt>
+                            <dt className="text-slate-500 mb-0.5">Akreditasi</dt>
                             <dd>
                               <AccreditationWarning
                                 validUntil={j.accreditationValidUntil}
@@ -954,19 +954,19 @@ export default function App() {
                           </div>
                         </dl>
 
-                        <div className="flex items-center justify-between gap-2 pt-3 border-t border-[#eef3f3] mt-auto">
+                        <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100 mt-auto">
                           <div className="flex items-center gap-1.5">
                             <button
                               type="button"
                               onClick={() => toggleFavorite(j.id)}
                               className={`inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium rounded-lg border min-h-[40px] cursor-pointer ${
                                 isFav
-                                  ? 'bg-teal-50 text-teal-800 border-teal-300'
-                                  : 'bg-white text-[#315054] border-[#d3e0e0]'
+                                  ? 'bg-[#e6eef6] text-[#0f2942] border-[#9db5ce]'
+                                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                               }`}
                             >
                               <Bookmark
-                                className={`w-3.5 h-3.5 ${isFav ? 'fill-teal-700' : ''}`}
+                                className={`w-3.5 h-3.5 ${isFav ? 'fill-[#13315c]' : ''}`}
                               />
                               Favorit
                             </button>
@@ -976,8 +976,8 @@ export default function App() {
                               onClick={() => toggleCompare(j.id)}
                               className={`inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium rounded-lg border min-h-[40px] cursor-pointer ${
                                 isCmp
-                                  ? 'bg-teal-700 text-white border-teal-700'
-                                  : 'bg-white text-[#315054] border-[#d3e0e0]'
+                                  ? 'bg-[#13315c] text-white border-[#13315c]'
+                                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                               }`}
                             >
                               <GitCompareArrows className="w-3.5 h-3.5" />
@@ -988,7 +988,7 @@ export default function App() {
                           <button
                             type="button"
                             onClick={() => setSelectedJournalId(j.id)}
-                            className="inline-flex items-center gap-0.5 text-xs font-semibold text-teal-700 hover:text-teal-900 min-h-[40px] px-1 cursor-pointer"
+                            className="inline-flex items-center gap-0.5 text-xs font-semibold text-[#13315c] hover:text-[#0f2942] min-h-[40px] px-1 cursor-pointer"
                           >
                             Detail
                             <ChevronRight className="w-4 h-4" />
@@ -1006,7 +1006,7 @@ export default function App() {
 
       {/* Compact Sticky Compare Bar (stays well under 15% mobile height) */}
       {compareIds.length > 0 && activeTab !== 'compare' && !selectedJournal && (
-        <div className="sticky bottom-0 z-20 bg-teal-900 text-white border-t border-teal-800">
+        <div className="sticky bottom-0 z-20 bg-[#0f2942] text-white border-t border-[#1b4379]">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3">
             <span className="text-xs sm:text-sm font-medium tabular-nums truncate">
               {compareIds.length}/{MAX_COMPARE_ITEMS} jurnal dipilih untuk dibandingkan
@@ -1015,14 +1015,14 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setCompareIds([])}
-                className="px-2.5 py-1.5 text-xs text-teal-100 hover:text-white cursor-pointer"
+                className="px-2.5 py-1.5 text-xs text-slate-200 hover:text-white cursor-pointer"
               >
                 Reset
               </button>
               <button
                 type="button"
                 onClick={() => navigateTab('compare')}
-                className="px-3.5 py-1.5 text-xs font-semibold bg-white text-teal-900 hover:bg-teal-50 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                className="px-3.5 py-1.5 text-xs font-semibold bg-white text-[#0f2942] hover:bg-[#e6eef6] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
               >
                 Bandingkan Sekarang
               </button>
@@ -1032,8 +1032,8 @@ export default function App() {
       )}
 
       {/* Quiet Footer */}
-      <footer className="bg-white border-t border-[#e1ebeb] mt-auto">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs text-[#5c7276]">
+      <footer className="bg-white border-t border-slate-200 mt-auto">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs text-slate-500">
           <p>&copy; {new Date().getFullYear()} Pilih Jurnal Kesehatan</p>
           <p>
             Selalu konfirmasi status akreditasi SINTA, APC, dan pedoman penulis pada situs resmi jurnal sebelum mengirim naskah.
@@ -1048,7 +1048,7 @@ export default function App() {
           className={`fixed bottom-16 right-4 z-50 max-w-sm flex items-center gap-3 px-4 py-3 rounded-lg border text-sm shadow-sm ${
             toast.tone === 'error'
               ? 'bg-red-50 text-red-900 border-red-200'
-              : 'bg-white text-[#0f2a2e] border-teal-300'
+              : 'bg-white text-[#0f2942] border-[#9db5ce]'
           }`}
         >
           <span className="flex-1">{toast.message}</span>
@@ -1056,7 +1056,7 @@ export default function App() {
             type="button"
             onClick={() => setToast(null)}
             aria-label="Tutup pemberitahuan"
-            className="text-[#5c7276] hover:text-[#0f2a2e] cursor-pointer"
+            className="text-slate-500 hover:text-[#0f2942] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>

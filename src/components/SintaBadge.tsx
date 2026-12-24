@@ -8,12 +8,12 @@ interface SintaBadgeProps {
 }
 
 const RANK_STYLES: Record<SintaRank, string> = {
-  1: 'bg-teal-900 text-white border-teal-900',
-  2: 'bg-teal-700 text-white border-teal-700',
-  3: 'bg-teal-600 text-white border-teal-600',
-  4: 'bg-teal-100 text-teal-900 border-teal-300',
-  5: 'bg-[#e9f2f2] text-teal-900 border-[#c6dcdc]',
-  6: 'bg-white text-[#2f4e52] border-[#c6dcdc]',
+  1: 'bg-[#0f2942] text-white border-[#0f2942]',
+  2: 'bg-[#1d4e89] text-white border-[#1d4e89]',
+  3: 'bg-[#2e6f95] text-white border-[#2e6f95]',
+  4: 'bg-[#dbeafe] text-[#1e3a5f] border-[#93c5fd]',
+  5: 'bg-[#e2e8f0] text-[#1e293b] border-[#cbd5e1]',
+  6: 'bg-white text-[#334155] border-[#94a3b8]',
 };
 
 export function SintaBadge({ rank, size = 'sm' }: SintaBadgeProps) {
@@ -23,7 +23,7 @@ export function SintaBadge({ rank, size = 'sm' }: SintaBadgeProps) {
   if (rank === null) {
     return (
       <span
-        className={`inline-flex items-center rounded border border-dashed border-[#c1d0d0] bg-[#f4f7f7] text-[#5c7276] whitespace-nowrap shrink-0 ${paddingClass}`}
+        className={`inline-flex items-center rounded border border-dashed border-slate-300 bg-slate-50 text-slate-500 whitespace-nowrap shrink-0 ${paddingClass}`}
       >
         {UNVERIFIED_LABEL}
       </span>
@@ -80,11 +80,11 @@ export function AccreditationWarning({ validUntil, compact = false }: Accreditat
   }
 
   if (info.status === 'unverified') {
-    return <span className="text-xs text-[#647b7f]">{UNVERIFIED_LABEL}</span>;
+    return <span className="text-xs text-slate-500">{UNVERIFIED_LABEL}</span>;
   }
 
   return (
-    <span className="text-xs text-[#315054] tabular-nums">
+    <span className="text-xs text-slate-700 tabular-nums">
       {compact ? info.shortLabel : info.label}
     </span>
   );

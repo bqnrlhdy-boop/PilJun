@@ -64,7 +64,7 @@ export function JournalDetailView({
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-2 text-sm font-medium text-[#2c4a4e] hover:text-teal-800 transition-colors cursor-pointer min-h-[40px]"
+          className="inline-flex items-center gap-2 text-sm font-medium text-[#1e3a5f] hover:text-[#0f2942] transition-colors cursor-pointer min-h-[40px]"
         >
           <ArrowLeft className="w-4 h-4" />
           Kembali ke Katalog
@@ -76,11 +76,11 @@ export function JournalDetailView({
             onClick={() => onToggleFavorite(journal.id)}
             className={`inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium rounded-lg border transition-colors cursor-pointer whitespace-nowrap min-h-[40px] ${
               isFavorite
-                ? 'bg-teal-50 text-teal-900 border-teal-300'
-                : 'bg-white text-[#2c4a4e] border-[#d3e0e0] hover:bg-[#f2f7f7]'
+                ? 'bg-[#e6eef6] text-[#0f2942] border-[#9db5ce]'
+                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
             }`}
           >
-            <Bookmark className={`w-4 h-4 ${isFavorite ? 'fill-teal-700 text-teal-700' : ''}`} />
+            <Bookmark className={`w-4 h-4 ${isFavorite ? 'fill-[#13315c] text-[#13315c]' : ''}`} />
             {isFavorite ? 'Tersimpan di Favorit' : 'Simpan Favorit'}
           </button>
 
@@ -90,10 +90,10 @@ export function JournalDetailView({
             disabled={!isCompared && compareFull}
             className={`inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium rounded-lg border transition-colors whitespace-nowrap min-h-[40px] ${
               isCompared
-                ? 'bg-teal-700 text-white border-teal-700 cursor-pointer'
+                ? 'bg-[#13315c] text-white border-[#13315c] cursor-pointer'
                 : compareFull
-                  ? 'bg-[#f1f5f5] text-[#8ba0a3] border-[#dde6e6] cursor-not-allowed'
-                  : 'bg-white text-[#2c4a4e] border-[#d3e0e0] hover:bg-[#f2f7f7] cursor-pointer'
+                  ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
+                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50 cursor-pointer'
             }`}
           >
             <GitCompareArrows className="w-4 h-4" />
@@ -146,18 +146,18 @@ export function JournalDetailView({
       )}
 
       {/* Main Detail Sheet */}
-      <article className="bg-white border border-[#d7e3e3] rounded-xl overflow-hidden">
-        <div className="p-6 sm:p-8 border-b border-[#e4eeee]">
+      <article className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+        <div className="p-6 sm:p-8 border-b border-slate-200">
           <div className="flex flex-wrap items-center gap-2 mb-3">
             <SintaBadge rank={journal.sintaRank} size="md" />
             {journal.isSample && <SampleLabel />}
           </div>
 
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#0f2a2e] leading-snug">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#0f2942] leading-snug">
             {journal.name}
           </h1>
 
-          <p className="mt-2 text-sm text-[#4b6367] flex flex-wrap items-center gap-x-2 gap-y-1">
+          <p className="mt-2 text-sm text-slate-600 flex flex-wrap items-center gap-x-2 gap-y-1">
             <span>{journal.type}</span>
             <span aria-hidden="true">·</span>
             <span>{journal.field}</span>
@@ -171,23 +171,23 @@ export function JournalDetailView({
         </div>
 
         {/* Key Metadata Row */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#e4eeee] border-b border-[#e4eeee] bg-[#fbfdfd]">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 border-b border-slate-200 bg-[#f4f7fa]">
           <div className="p-5">
-            <p className="text-xs font-medium text-[#5c7276] mb-1">Biaya Publikasi (APC)</p>
+            <p className="text-xs font-medium text-slate-500 mb-1">Biaya Publikasi (APC)</p>
             <p
               className={`text-lg font-semibold tabular-nums ${
-                apc.isUnverified ? 'text-[#647b7f]' : apc.isFree ? 'text-teal-700' : 'text-[#0f2a2e]'
+                apc.isUnverified ? 'text-slate-500' : apc.isFree ? 'text-emerald-700' : 'text-[#0f2942]'
               }`}
             >
               {apc.primary}
             </p>
-            <p className="text-xs text-[#5c7276] mt-1">
+            <p className="text-xs text-slate-500 mt-1">
               {journal.apcNote || (apc.isUnverified ? 'Belum ada data APC terverifikasi' : 'Tidak ada keterangan tambahan')}
             </p>
           </div>
 
           <div className="p-5">
-            <p className="text-xs font-medium text-[#5c7276] mb-1">Masa Berlaku Akreditasi</p>
+            <p className="text-xs font-medium text-slate-500 mb-1">Masa Berlaku Akreditasi</p>
             <p
               className={`text-sm font-semibold tabular-nums ${
                 accInfo.status === 'expired'
@@ -195,15 +195,15 @@ export function JournalDetailView({
                   : accInfo.status === 'expiring_soon'
                     ? 'text-amber-800'
                     : accInfo.status === 'unverified'
-                      ? 'text-[#647b7f]'
-                      : 'text-[#0f2a2e]'
+                      ? 'text-slate-500'
+                      : 'text-[#0f2942]'
               }`}
             >
               {journal.accreditationValidUntil
                 ? formatDateId(journal.accreditationValidUntil)
                 : UNVERIFIED_LABEL}
             </p>
-            <p className="text-xs text-[#5c7276] mt-1">
+            <p className="text-xs text-slate-500 mt-1">
               {accInfo.status === 'expired'
                 ? 'Sudah berakhir'
                 : accInfo.status === 'expiring_soon'
@@ -215,57 +215,57 @@ export function JournalDetailView({
           </div>
 
           <div className="p-5">
-            <p className="text-xs font-medium text-[#5c7276] mb-1">Periode Publikasi</p>
-            <p className="text-sm font-semibold text-[#0f2a2e] tabular-nums">
+            <p className="text-xs font-medium text-slate-500 mb-1">Periode Publikasi</p>
+            <p className="text-sm font-semibold text-[#0f2942] tabular-nums">
               {formatFrequency(journal.publicationFrequencyPerYear)}
             </p>
-            <p className="text-xs text-[#5c7276] mt-1">
+            <p className="text-xs text-slate-500 mt-1">
               {formatMonths(journal.publicationMonths, 'long')}
             </p>
           </div>
 
           <div className="p-5">
-            <p className="text-xs font-medium text-[#5c7276] mb-1">Terakhir Diverifikasi</p>
-            <p className="text-sm font-semibold text-[#0f2a2e] tabular-nums">
+            <p className="text-xs font-medium text-slate-500 mb-1">Terakhir Diverifikasi</p>
+            <p className="text-sm font-semibold text-[#0f2942] tabular-nums">
               {formatDateId(journal.lastVerifiedAt)}
             </p>
-            <p className="text-xs text-[#5c7276] mt-1">
+            <p className="text-xs text-slate-500 mt-1">
               {journal.lastVerifiedAt ? 'Tanggal pencatatan verifikasi' : 'Belum pernah diverifikasi'}
             </p>
           </div>
         </div>
 
         {/* Contact & Links */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-[#e4eeee]">
+        <div className="grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-slate-200">
           <section className="p-6 sm:p-8 space-y-5">
-            <h2 className="text-base font-semibold text-[#0f2a2e]">Kontak Editor Resmi</h2>
+            <h2 className="text-base font-semibold text-[#0f2942]">Kontak Editor Resmi</h2>
 
             <dl className="space-y-4 text-sm">
               <div>
-                <dt className="text-xs font-medium text-[#5c7276]">Nama Editor / Redaksi</dt>
-                <dd className="mt-1 text-[#0f2a2e] font-medium">
+                <dt className="text-xs font-medium text-slate-500">Nama Editor / Redaksi</dt>
+                <dd className="mt-1 text-[#0f2942] font-medium">
                   {journal.editorName || (
-                    <span className="text-[#647b7f] font-normal">{UNVERIFIED_LABEL}</span>
+                    <span className="text-slate-500 font-normal">{UNVERIFIED_LABEL}</span>
                   )}
                 </dd>
               </div>
 
               <div>
-                <dt className="text-xs font-medium text-[#5c7276]">Email Redaksi</dt>
+                <dt className="text-xs font-medium text-slate-500">Email Redaksi</dt>
                 <dd className="mt-1 flex flex-wrap items-center gap-2">
                   {journal.editorEmail ? (
                     <>
-                      <span className="font-mono text-[#0f2a2e] break-all">
+                      <span className="font-mono text-[#0f2942] break-all">
                         {journal.editorEmail}
                       </span>
                       <button
                         type="button"
                         onClick={handleCopyEmail}
-                        className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-[#2c4a4e] hover:text-teal-800 border border-[#d7e3e3] rounded-md bg-white cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-[#1e3a5f] hover:text-[#0f2942] border border-slate-300 hover:bg-slate-50 rounded-md bg-white cursor-pointer"
                       >
                         {copiedEmail ? (
                           <>
-                            <Check className="w-3 h-3 text-teal-700" />
+                            <Check className="w-3 h-3 text-emerald-700" />
                             Disalin
                           </>
                         ) : (
@@ -277,23 +277,23 @@ export function JournalDetailView({
                       </button>
                     </>
                   ) : (
-                    <span className="text-[#647b7f]">{UNVERIFIED_LABEL}</span>
+                    <span className="text-slate-500">{UNVERIFIED_LABEL}</span>
                   )}
                 </dd>
               </div>
 
               <div>
-                <dt className="text-xs font-medium text-[#5c7276]">Telepon / WhatsApp Resmi</dt>
+                <dt className="text-xs font-medium text-slate-500">Telepon / WhatsApp Resmi</dt>
                 <dd className="mt-1 flex items-center gap-2">
                   {journal.editorPhone ? (
                     <>
-                      <Phone className="w-4 h-4 text-teal-700 shrink-0" />
-                      <span className="font-mono text-[#0f2a2e] tabular-nums">
+                      <Phone className="w-4 h-4 text-[#13315c] shrink-0" />
+                      <span className="font-mono text-[#0f2942] tabular-nums">
                         {journal.editorPhone}
                       </span>
                     </>
                   ) : (
-                    <span className="text-[#647b7f]">{UNVERIFIED_LABEL}</span>
+                    <span className="text-slate-500">{UNVERIFIED_LABEL}</span>
                   )}
                 </dd>
               </div>
@@ -303,19 +303,19 @@ export function JournalDetailView({
               {mailtoUrl ? (
                 <a
                   href={mailtoUrl}
-                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-teal-700 hover:bg-teal-800 rounded-lg transition-colors min-h-[44px]"
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-[#13315c] hover:bg-[#0f2942] rounded-lg transition-colors min-h-[44px]"
                 >
                   <Mail className="w-4 h-4" />
                   Kirim Email ke Editor
                 </a>
               ) : (
-                <div className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-[#647b7f] bg-[#f3f7f7] border border-[#dce6e6] rounded-lg">
+                <div className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-slate-500 bg-slate-50 border border-slate-200 rounded-lg">
                   <Mail className="w-4 h-4" />
                   Email editor belum diverifikasi
                 </div>
               )}
               {mailtoUrl && (
-                <p className="mt-2 text-xs text-[#5c7276]">
+                <p className="mt-2 text-xs text-slate-500">
                   Subjek dan isi awal pesan berbahasa Indonesia akan terisi otomatis di aplikasi email Anda.
                 </p>
               )}
@@ -323,9 +323,9 @@ export function JournalDetailView({
           </section>
 
           <section className="p-6 sm:p-8 space-y-5">
-            <h2 className="text-base font-semibold text-[#0f2a2e]">Tautan Resmi</h2>
+            <h2 className="text-base font-semibold text-[#0f2942]">Tautan Resmi</h2>
 
-            <div className="divide-y divide-[#e9f0f0] border border-[#e4eeee] rounded-lg overflow-hidden">
+            <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg overflow-hidden">
               {[
                 { label: 'Website Jurnal', url: journal.websiteUrl },
                 { label: 'Profil SINTA', url: journal.sintaUrl },
@@ -333,21 +333,21 @@ export function JournalDetailView({
               ].map((item) => (
                 <div
                   key={item.label}
-                  className="flex items-center justify-between gap-4 px-4 py-3.5 bg-white"
+                  className="flex items-center justify-between gap-4 px-4 py-3.5 bg-white hover:bg-[#f8fafc] transition-colors"
                 >
-                  <span className="text-sm font-medium text-[#0f2a2e]">{item.label}</span>
+                  <span className="text-sm font-medium text-[#0f2942]">{item.label}</span>
                   {item.url ? (
                     <a
                       href={item.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 text-sm font-medium text-teal-700 hover:text-teal-900 whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 text-sm font-medium text-[#13315c] hover:text-[#0f2942] hover:underline whitespace-nowrap"
                     >
                       Buka Tautan
                       <ExternalLink className="w-3.5 h-3.5" />
                     </a>
                   ) : (
-                    <span className="text-xs text-[#647b7f] whitespace-nowrap">
+                    <span className="text-xs text-slate-500 whitespace-nowrap">
                       {UNVERIFIED_LABEL}
                     </span>
                   )}
