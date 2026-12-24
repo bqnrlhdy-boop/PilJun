@@ -102,12 +102,16 @@ function pickFirstUrl(data: Record<string, unknown>, keys: readonly string[]): s
 function mapDocToJournal(id: string, data: Record<string, unknown>): JournalRecord {
   const sintaRank = normalizeSintaRank(data.sintaRank);
 
-  const freqRaw = data.publicationFrequencyPerYear;
+  const freqRaw = data.publicationFrequencyPerYear ?? data.frequency;
   const publicationFrequencyPerYear =
     typeof freqRaw === 'number' && freqRaw >= 1 ? Math.trunc(freqRaw) : null;
 
-  const monthsRaw = Array.isArray(data.publicationMonths) ? data.publicationMonths : [];
-  const parsedMonths = monthsRaw
+  const monthsSource = Array.isArray(data.publicationMonths)
+    ? data.publicationMonths
+    : Array.isArray(data.publishMonths)
+      ? data.publishMonths
+      : [];
+  const parsedMonths = monthsSource
     .map((m) => Number(m))
     .filter((m) => Number.isInteger(m) && m >= 1 && m <= 12)
     .sort((a, b) => a - b);
@@ -127,6 +131,13 @@ function mapDocToJournal(id: string, data: Record<string, unknown>): JournalReco
           ? 'IDR'
           : null;
 
+  const accDateRaw =
+    typeof data.accreditationValidUntil === 'string'
+      ? emptyToNull(data.accreditationValidUntil)
+      : typeof data.accreditationExpiry === 'string'
+        ? emptyToNull(data.accreditationExpiry)
+        : null;
+
   return {
     id,
     name: typeof data.name === 'string' ? data.name : '',
@@ -135,10 +146,7 @@ function mapDocToJournal(id: string, data: Record<string, unknown>): JournalReco
     type: data.type === 'Pengabdian' ? 'Pengabdian' : 'Penelitian',
     field: (typeof data.field === 'string' ? data.field : 'Umum') as JournalRecord['field'],
     sintaRank,
-    accreditationValidUntil:
-      typeof data.accreditationValidUntil === 'string'
-        ? emptyToNull(data.accreditationValidUntil)
-        : null,
+    accreditationValidUntil: accDateRaw,
     publicationFrequencyPerYear,
     publicationMonths,
     editorName: typeof data.editorName === 'string' ? emptyToNull(data.editorName) : null,

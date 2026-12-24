@@ -50,7 +50,7 @@ import {
   type SortOption,
 } from './types/journal';
 
-type AppTab = 'catalog' | 'compare' | 'favorites' | 'admin';
+type AppTab = 'catalog' | 'compare' | 'favorites';
 
 const FAVORITES_STORAGE_KEY = 'pjk_favorites_v1';
 
@@ -86,11 +86,24 @@ function getValidJournalLinks(journal: Pick<JournalRecord, 'websiteUrl' | 'sinta
   return valid;
 }
 
+function isAdminLocation(): boolean {
+  if (typeof window === 'undefined') return false;
+  const pathname = window.location.pathname.replace(/\/+$/, '').toLowerCase();
+  const hash = window.location.hash.replace(/\/+$/, '').toLowerCase();
+  return (
+    pathname === '/admin' ||
+    pathname.endsWith('/admin') ||
+    hash === '#/admin' ||
+    hash === '#admin'
+  );
+}
+
 export default function App() {
   const [activeTab, setActiveTab] = useState<AppTab>('catalog');
   const [selectedJournalId, setSelectedJournalId] = useState<string | null>(null);
+  const [isAdminRoute, setIsAdminRoute] = useState<boolean>(isAdminLocation);
 
-  // Auth
+  // Admin route auth state (only activated when visiting /admin or #/admin)
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -169,10 +182,24 @@ export default function App() {
   }, [loadJournalsData]);
 
   useEffect(() => {
+    const syncRoute = () => {
+      setIsAdminRoute(isAdminLocation());
+    };
+    window.addEventListener('hashchange', syncRoute);
+    window.addEventListener('popstate', syncRoute);
+    return () => {
+      window.removeEventListener('hashchange', syncRoute);
+      window.removeEventListener('popstate', syncRoute);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isAdminRoute) return;
     if (!auth) {
       setAuthReady(true);
       return;
     }
+    setAuthReady(false);
     try {
       const unsubscribe = onAuthStateChanged(
         auth,
@@ -196,7 +223,7 @@ export default function App() {
       console.error('Failed to attach auth listener:', error);
       setAuthReady(true);
     }
-  }, []);
+  }, [isAdminRoute]);
 
   const handleSignIn = async () => {
     if (!auth || !googleProvider) {
@@ -369,14 +396,34 @@ export default function App() {
     sortBy,
   ]);
 
+  const exitAdminRoute = useCallback(() => {
+    setSelectedJournalId(null);
+    setIsAdminRoute(false);
+    if (typeof window !== 'undefined') {
+      const cleanPath = window.location.pathname.replace(/\/admin\/?$/i, '/') || '/';
+      window.history.replaceState(null, '', cleanPath);
+    }
+  }, []);
+
+  const openAdminRoute = useCallback(() => {
+    setSelectedJournalId(null);
+    setIsAdminRoute(true);
+    if (typeof window !== 'undefined') {
+      window.location.hash = '/admin';
+    }
+  }, []);
+
   const navigateTab = (tab: AppTab) => {
+    if (isAdminRoute) {
+      exitAdminRoute();
+    }
     setSelectedJournalId(null);
     setActiveTab(tab);
   };
 
   return (
     <div className="min-h-screen flex flex-col bg-[#f8fafc] text-[#0f2942]">
-      {/* Strict 3-Zone Top Bar */}
+      {/* Public Read-Only Top Bar */}
       <header className="sticky top-0 z-30 bg-[#0f2942] text-white border-b border-[#091827]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4 sm:gap-8">
           {/* Zone 1: Single-line Wordmark */}
@@ -401,10 +448,9 @@ export default function App() {
                   id: 'favorites',
                   label: favorites.length > 0 ? `Favorit (${favorites.length})` : 'Favorit',
                 },
-                { id: 'admin', label: 'Admin' },
               ] as const
             ).map((nav) => {
-              const active = activeTab === nav.id && !selectedJournal;
+              const active = !isAdminRoute && activeTab === nav.id && !selectedJournal;
               return (
                 <button
                   key={nav.id}
@@ -420,28 +466,18 @@ export default function App() {
                 </button>
               );
             })}
+            <button
+              type="button"
+              onClick={openAdminRoute}
+              className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[36px] ${
+                isAdminRoute
+                  ? 'bg-white text-[#0f2942] ring-2 ring-white/60'
+                  : 'bg-white/15 text-white border border-white/30 hover:bg-white hover:text-[#0f2942]'
+              }`}
+            >
+              Admin
+            </button>
           </nav>
-
-          {/* Zone 3: Single Primary Action */}
-          <div className="shrink-0">
-            {user ? (
-              <button
-                type="button"
-                onClick={handleSignOut}
-                className="px-3.5 py-2 text-xs font-medium text-white bg-white/10 border border-white/25 hover:bg-white/20 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[38px]"
-              >
-                Keluar
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => navigateTab('admin')}
-                className="px-3.5 py-2 text-xs font-semibold text-[#0f2942] bg-white hover:bg-[#e6eef6] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[38px]"
-              >
-                Masuk Admin
-              </button>
-            )}
-          </div>
         </div>
 
         {/* Mobile Nav Strip (compact, single line) */}
@@ -457,10 +493,9 @@ export default function App() {
                 id: 'favorites',
                 label: favorites.length > 0 ? `Favorit (${favorites.length})` : 'Favorit',
               },
-              { id: 'admin', label: 'Admin' },
             ] as const
           ).map((nav) => {
-            const active = activeTab === nav.id && !selectedJournal;
+            const active = !isAdminRoute && activeTab === nav.id && !selectedJournal;
             return (
               <button
                 key={nav.id}
@@ -476,12 +511,36 @@ export default function App() {
               </button>
             );
           })}
+          <button
+            type="button"
+            onClick={openAdminRoute}
+            className={`px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap shrink-0 cursor-pointer ${
+              isAdminRoute
+                ? 'bg-white text-[#0f2942]'
+                : 'text-white bg-white/15 border border-white/25 hover:bg-white/25'
+            }`}
+          >
+            Admin
+          </button>
         </nav>
       </header>
 
       {/* Main Content */}
       <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
-        {selectedJournal ? (
+        {isAdminRoute ? (
+          <AdminPanel
+            user={user}
+            authReady={authReady}
+            isAdmin={isAdmin}
+            firebaseError={firebaseInitError}
+            journals={firestoreJournals}
+            onBackToCatalog={() => navigateTab('catalog')}
+            onSignIn={handleSignIn}
+            onSignOut={handleSignOut}
+            onRefresh={loadJournalsData}
+            onNotify={notify}
+          />
+        ) : selectedJournal ? (
           <JournalDetailView
             journal={selectedJournal}
             isFavorite={favorites.includes(selectedJournal.id)}
@@ -498,18 +557,6 @@ export default function App() {
             onClearAll={() => setCompareIds([])}
             onSelectDetail={(id) => setSelectedJournalId(id)}
             onBrowseCatalog={() => navigateTab('catalog')}
-          />
-        ) : activeTab === 'admin' ? (
-          <AdminPanel
-            user={user}
-            authReady={authReady}
-            isAdmin={isAdmin}
-            firebaseError={firebaseInitError}
-            journals={firestoreJournals}
-            onSignIn={handleSignIn}
-            onSignOut={handleSignOut}
-            onRefresh={loadJournalsData}
-            onNotify={notify}
           />
         ) : (
           <div className="space-y-6">
@@ -535,20 +582,6 @@ export default function App() {
                   <p className="font-semibold">Menampilkan 3 Data CONTOH (Ilustrasi)</p>
                   <p className="text-amber-900 mt-0.5">
                     Basis data belum berisi jurnal terverifikasi. Data di bawah hanya contoh tampilan dan bukan jurnal, kontak, peringkat, maupun biaya asli.
-                    {isAdmin && (
-                      <>
-                        {' '}
-                        Buka menu{' '}
-                        <button
-                          type="button"
-                          onClick={() => navigateTab('admin')}
-                          className="underline font-semibold cursor-pointer"
-                        >
-                          Admin
-                        </button>{' '}
-                        untuk menambahkan jurnal terverifikasi atau mengimpor CSV.
-                      </>
-                    )}
                   </p>
                 </div>
               </div>

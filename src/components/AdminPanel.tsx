@@ -1,6 +1,7 @@
 import type { User } from 'firebase/auth';
 import {
   AlertTriangle,
+  ArrowLeft,
   CheckCircle2,
   Database,
   Download,
@@ -53,6 +54,7 @@ interface AdminPanelProps {
   isAdmin: boolean;
   firebaseError?: string | null;
   journals: JournalRecord[];
+  onBackToCatalog: () => void;
   onSignIn: () => Promise<void>;
   onSignOut: () => Promise<void>;
   onRefresh: () => Promise<void>;
@@ -81,6 +83,7 @@ export function AdminPanel({
   isAdmin,
   firebaseError,
   journals,
+  onBackToCatalog,
   onSignIn,
   onSignOut,
   onRefresh,
@@ -101,15 +104,29 @@ export function AdminPanel({
   const [importReport, setImportReport] = useState<CsvImportReport | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  const backButton = (
+    <button
+      type="button"
+      onClick={onBackToCatalog}
+      className="inline-flex items-center gap-1.5 text-sm font-medium text-[#1e3a5f] hover:text-[#0f2942] transition-colors cursor-pointer"
+    >
+      <ArrowLeft className="w-4 h-4" />
+      Kembali ke Katalog Publik
+    </button>
+  );
+
   if (firebaseError) {
     return (
-      <div className="max-w-lg mx-auto bg-white border border-red-200 rounded-xl p-8 text-center space-y-4">
-        <div className="mx-auto w-11 h-11 rounded-lg bg-red-50 text-red-700 flex items-center justify-center">
-          <AlertTriangle className="w-5 h-5" />
-        </div>
-        <div>
-          <h1 className="text-lg font-bold text-[#0f2942]">Koneksi Firebase Tidak Tersedia</h1>
-          <p className="text-sm text-slate-600 mt-2 leading-relaxed">{firebaseError}</p>
+      <div className="space-y-4">
+        {backButton}
+        <div className="max-w-lg mx-auto bg-white border border-red-200 rounded-xl p-8 text-center space-y-4">
+          <div className="mx-auto w-11 h-11 rounded-lg bg-red-50 text-red-700 flex items-center justify-center">
+            <AlertTriangle className="w-5 h-5" />
+          </div>
+          <div>
+            <h1 className="text-lg font-bold text-[#0f2942]">Koneksi Firebase Tidak Tersedia</h1>
+            <p className="text-sm text-slate-600 mt-2 leading-relaxed">{firebaseError}</p>
+          </div>
         </div>
       </div>
     );
@@ -117,58 +134,67 @@ export function AdminPanel({
 
   if (!authReady) {
     return (
-      <div className="bg-white border border-slate-200 rounded-xl p-10 text-center text-sm text-slate-600">
-        Memeriksa status masuk akun...
+      <div className="space-y-4">
+        {backButton}
+        <div className="bg-white border border-slate-200 rounded-xl p-10 text-center text-sm text-slate-600">
+          Memeriksa status masuk akun...
+        </div>
       </div>
     );
   }
 
   if (!user) {
     return (
-      <div className="max-w-lg mx-auto bg-white border border-slate-200 rounded-xl p-8 text-center space-y-5">
-        <div className="mx-auto w-11 h-11 rounded-lg bg-[#e6eef6] text-[#0f2942] flex items-center justify-center">
-          <Lock className="w-5 h-5" />
+      <div className="space-y-4">
+        {backButton}
+        <div className="max-w-lg mx-auto bg-white border border-slate-200 rounded-xl p-8 text-center space-y-5">
+          <div className="mx-auto w-11 h-11 rounded-lg bg-[#e6eef6] text-[#0f2942] flex items-center justify-center">
+            <Lock className="w-5 h-5" />
+          </div>
+          <div>
+            <h1 className="text-xl font-bold text-[#0f2942]">Panel Admin</h1>
+            <p className="text-sm text-slate-600 mt-2 leading-relaxed">
+              Hanya admin terverifikasi yang dapat menambah, mengubah, menghapus, serta mengimpor data jurnal ke Firebase Firestore.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onSignIn}
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-[#13315c] hover:bg-[#0f2942] rounded-lg transition-colors cursor-pointer min-h-[44px]"
+          >
+            Masuk dengan Akun Google Admin
+          </button>
         </div>
-        <div>
-          <h1 className="text-xl font-bold text-[#0f2942]">Panel Admin</h1>
-          <p className="text-sm text-slate-600 mt-2 leading-relaxed">
-            Hanya admin terverifikasi yang dapat menambah, mengubah, menghapus, serta mengimpor data jurnal ke Firebase Firestore.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={onSignIn}
-          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-[#13315c] hover:bg-[#0f2942] rounded-lg transition-colors cursor-pointer min-h-[44px]"
-        >
-          Masuk dengan Akun Google Admin
-        </button>
       </div>
     );
   }
 
   if (!isAdmin) {
     return (
-      <div className="max-w-lg mx-auto bg-white border border-slate-200 rounded-xl p-8 text-center space-y-4">
-        <div className="mx-auto w-11 h-11 rounded-lg bg-amber-50 text-amber-800 flex items-center justify-center">
-          <AlertTriangle className="w-5 h-5" />
+      <div className="space-y-4">
+        {backButton}
+        <div className="max-w-lg mx-auto bg-white border border-slate-200 rounded-xl p-8 text-center space-y-4">
+          <div className="mx-auto w-11 h-11 rounded-lg bg-amber-50 text-amber-800 flex items-center justify-center">
+            <AlertTriangle className="w-5 h-5" />
+          </div>
+          <div>
+            <h1 className="text-lg font-bold text-[#0f2942]">Akses Admin Diperlukan</h1>
+            <p className="text-sm text-slate-600 mt-2 leading-relaxed">
+              Akun <span className="font-medium text-[#0f2942]">{user.email}</span> belum terdaftar sebagai admin pengelola katalog.
+            </p>
+            <p className="text-xs font-mono text-slate-600 mt-3 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 break-all">
+              UID: {user.uid}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onSignOut}
+            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer"
+          >
+            <LogOut className="w-4 h-4" />
+            Keluar Akun
+          </button>
         </div>
-        <div>
-          <h1 className="text-lg font-bold text-[#0f2942]">Akses Admin Diperlukan</h1>
-          <p className="text-sm text-slate-600 mt-2 leading-relaxed">
-            Akun <span className="font-medium text-[#0f2942]">{user.email}</span> belum terdaftar sebagai admin pengelola katalog.
-          </p>
-          <p className="text-xs font-mono text-slate-600 mt-3 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 break-all">
-            UID: {user.uid}
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={onSignOut}
-          className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer"
-        >
-          <LogOut className="w-4 h-4" />
-          Keluar Akun
-        </button>
       </div>
     );
   }
@@ -311,6 +337,8 @@ export function AdminPanel({
 
   return (
     <div className="space-y-6">
+      {backButton}
+
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[#0f2942]">Kelola Katalog Jurnal</h1>
@@ -319,17 +347,28 @@ export function AdminPanel({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            setEditingJournal(null);
-            setModalOpen(true);
-          }}
-          className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-[#13315c] hover:bg-[#0f2942] rounded-lg transition-colors cursor-pointer whitespace-nowrap min-h-[42px]"
-        >
-          <Plus className="w-4 h-4" />
-          Tambah Jurnal
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setEditingJournal(null);
+              setModalOpen(true);
+            }}
+            className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-[#13315c] hover:bg-[#0f2942] rounded-lg transition-colors cursor-pointer whitespace-nowrap min-h-[42px]"
+          >
+            <Plus className="w-4 h-4" />
+            Tambah Jurnal
+          </button>
+
+          <button
+            type="button"
+            onClick={onSignOut}
+            className="inline-flex items-center gap-2 px-3.5 py-2.5 text-sm font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap min-h-[42px]"
+          >
+            <LogOut className="w-4 h-4" />
+            Keluar
+          </button>
+        </div>
       </div>
 
       {/* Compact KPI Row */}
