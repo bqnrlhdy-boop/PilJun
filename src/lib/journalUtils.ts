@@ -705,6 +705,8 @@ function parseCsvRows(text: string): string[][] {
   return rows;
 }
 
+export type CsvDetectedFormat = 'standard' | 'sinta_scraper';
+
 export interface CsvParsedItem {
   rowNumber: number;
   data: JournalInput;
@@ -712,10 +714,731 @@ export interface CsvParsedItem {
   errors: string[];
 }
 
-export function parseCsvToJournals(csvText: string): {
+export interface CsvParseResult {
   items: CsvParsedItem[];
   headerError?: string;
+  detectedFormat?: CsvDetectedFormat;
+  rawRowCount?: number;
+  mergedRowCount?: number;
+}
+
+const SINTA_PROFILE_URL_RE =
+  /^https?:\/\/sinta\.(?:kemdikbud|kemdiktisaintek|ristekbrin|ristekdikti)\.go\.id\/journals\/(?:profile\/\d+|detail(?:\?|$))/i;
+
+const GENERIC_OR_INDEX_HOST_RE =
+  /(?:^|\.)(?:scholar\.google\.[a-z.]+|garuda\.(?:kemdikbud|kemdiktisaintek|ristekbrin|ristekdikti)\.go\.id|portalgaruda\.org|arjuna\.(?:kemdikbud|kemdiktisaintek|ristekbrin|ristekdikti)\.go\.id|rama\.(?:kemdikbud|kemdiktisaintek|ristekbrin|ristekdikti)\.go\.id|bima\.(?:kemdikbud|kemdiktisaintek|ristekbrin|ristekdikti)\.go\.id|pddikti\.(?:kemdikbud|kemdiktisaintek|ristekbrin|ristekdikti)\.go\.id|scopus\.com|onesearch\.id|semanticscholar\.org|dimensions\.ai|researchgate\.net|academia\.edu|facebook\.com|instagram\.com|twitter\.com|x\.com|youtube\.com|linkedin\.com|whatsapp\.com|wa\.me|t\.me|moraref\.kemenag\.go\.id)$/i;
+
+const SINTA_ANY_HOST_RE =
+  /(?:^|\.)sinta\.(?:kemdikbud|kemdiktisaintek|ristekbrin|ristekdikti)\.go\.id$/i;
+
+const IMAGE_EXT_RE = /\.(?:png|jpe?g|gif|svg|webp|ico|bmp)(?:[?#].*)?$/i;
+
+const METADATA_ONLY_LINE_RE =
+  /^(?:(?:e|p)\s*[-–]?\s*issn|issn|subject\s*area|bidang|focus|scope|accredit(?:ed|ation)?|history\s*accreditation|terakreditasi|peringkat|sinta\s*[1-6]|s\s*[1-6]\s*accredited|s\s*[1-6]|impact(?:\s*factor)?|h\s*5?\s*[-_]?\s*index|citations?|sitasi|google\s*scholar|garuda|scopus|doaj|crossref|doi|indexed|editor\s*url|website(?:\s*url)?|journal\s*url|link\s*jurnal|ojs|homepage|template(?:\s*naskah)?|author\s*guidelines|publisher|penerbit|affiliation|afiliasi)\b/i;
+
+const PUBLISHER_HINT_RE =
+  /\b(?:universitas|university|institut|institute|politeknik|poltekkes|stikes|stie|stkip|sekolah\s+tinggi|akademi|fakultas|faculty|jurusan|prodi|program\s+studi|departemen|department|lppm|yayasan|perkumpulan|asosiasi|ikatan|persatuan|himpunan|perhimpunan|organisasi|kementerian|kemenkes|dinas|badan|balai|pusat|lembaga|rumah\s+sakit|rsud|rsup|penerbit|press|publishing|publisher|cv\.|pt\.)\b/i;
+
+const PENGABDIAN_HINT_RE =
+  /\b(?:pengabdian|abdimas|abmas|pkm|community\s+(?:service|engagement|development|empowerment|dedication)|pemberdayaan\s+masyarakat|khidmat|darma\s+masyarakat)\b/i;
+
+const SUBJECT_FIELD_RULES: Array<{ field: JournalField; pattern: RegExp }> = [
+  {
+    field: 'Keperawatan',
+    pattern: /\b(?:keperawatan|nursing|nurse|ners)\b/i,
+  },
+  {
+    field: 'Kebidanan',
+    pattern: /\b(?:kebidanan|midwifery|midwife|bidan|maternal\s+health)\b/i,
+  },
+  {
+    field: 'Gizi',
+    pattern: /\b(?:gizi|nutrition|nutritional|dietetic|dietetika|food\s+and\s+nutrition)\b/i,
+  },
+  {
+    field: 'Farmasi',
+    pattern:
+      /\b(?:farmasi|pharmacy|pharmaceutical|farmakologi|pharmacology|apoteker|herbal\s+medicine|drug\s+(?:delivery|research|development)|medicinal\s+chemistry)\b/i,
+  },
+  {
+    field: 'Kesehatan Lingkungan',
+    pattern:
+      /\b(?:kesehatan\s+lingkungan|environmental\s+health|sanitasi|sanitation|hygiene|higiene|kesling)\b/i,
+  },
+  {
+    field: 'Kesehatan Masyarakat',
+    pattern:
+      /\b(?:kesehatan\s+masyarakat|public\s+health|epidemiolog|biostatistik|biostatistics|promosi\s+kesehatan|health\s+promotion|health\s+policy|kebijakan\s+kesehatan|keselamatan\s+dan\s+kesehatan\s+kerja|occupational\s+health|health\s+administration|health\s+management|kesehatan\s+reproduksi|reproductive\s+health|kesmas)\b/i,
+  },
+  {
+    field: 'Kedokteran',
+    pattern:
+      /\b(?:kedokteran|medicine|medical|clinical|klinis|surgery|bedah|pediatr|obstetr|gynecolog|kardiolog|cardiolog|neurolog|psikiatr|psychiatr|radiolog|patolog|patholog|anestesi|anaesthes|dentistry|dental|kedokteran\s+gigi|biomed|biomedical|anatomy|anatomi|histolog|fisiolog|physiolog|dermatolog|ophthalmolog|orthoped|urolog|oncolog)\b/i,
+  },
+];
+
+function isWebScraperSintaHeaders(headers: string[]): boolean {
+  const norm = headers.map((h) => normalizeHeaderKey(h));
+  const hasOrder = norm.includes('webscraperorder');
+  const hasDataCols = headers.some((h) => /^data\d*$/i.test(h.trim()));
+  return hasOrder && hasDataCols;
+}
+
+function getScraperOrderParts(orderRaw: string): {
+  exactId: string;
+  groupPrefix: string;
+  scrapePrefix: string;
 } {
+  const trimmed = orderRaw.trim();
+  if (!trimmed) {
+    return { exactId: '', groupPrefix: '', scrapePrefix: '' };
+  }
+  const dotIdx = trimmed.indexOf('.');
+  const withoutDot = dotIdx >= 0 ? trimmed.slice(0, dotIdx) : trimmed;
+  const dashParts = withoutDot.split('-').filter(Boolean);
+  const scrapePrefix = dashParts.length > 0 ? dashParts[0] : withoutDot;
+  const groupPrefix =
+    dashParts.length >= 3 ? `${dashParts[0]}-${dashParts[1]}` : withoutDot;
+  return {
+    exactId: trimmed,
+    groupPrefix,
+    scrapePrefix,
+  };
+}
+
+function isUrlLikeToken(value: string): boolean {
+  const t = value.trim();
+  if (!t || /\s/.test(t)) return false;
+  if (/^https?:\/\//i.test(t) || t.startsWith('//')) return true;
+  if (/^www\.[a-z0-9-]+\.[a-z]{2,}/i.test(t)) return true;
+  return /^[a-z0-9-]+(\.[a-z0-9-]+)+\/(?:.*)?$/i.test(t);
+}
+
+function isIgnoredScraperHeader(header: string): boolean {
+  const norm = normalizeHeaderKey(header);
+  return (
+    norm === 'webscraperorder' ||
+    norm === 'webscraperstarturl' ||
+    norm.startsWith('pagination') ||
+    norm === 'image' ||
+    norm === 'imagesrc' ||
+    norm === 'img' ||
+    norm === 'imgsrc'
+  );
+}
+
+function classifyScraperUrl(
+  rawValue: string,
+  headerHint: string,
+  labelHint: string,
+  startUrls: Set<string>,
+): { kind: 'sinta' | 'template' | 'website'; url: string } | null {
+  const normalized = normalizeUrl(rawValue);
+  if (!normalized || !isSafeHttpUrl(normalized)) return null;
+  if (normalized.length > FIELD_LIMITS.urlMax) return null;
+  if (IMAGE_EXT_RE.test(normalized)) return null;
+
+  const canonical = normalized.replace(/\/+$/, '').toLowerCase();
+  if (startUrls.has(canonical)) return null;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(normalized);
+  } catch {
+    return null;
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  const path = parsed.pathname.toLowerCase().replace(/\/+$/, '');
+  const context = `${headerHint} ${labelHint}`.toLowerCase();
+
+  // SINTA host: only keep actual journal profile/detail URLs
+  if (SINTA_ANY_HOST_RE.test(host)) {
+    if (SINTA_PROFILE_URL_RE.test(normalized)) {
+      return { kind: 'sinta', url: normalized };
+    }
+    return null;
+  }
+
+  // Filter out generic index/aggregator/social hosts
+  if (GENERIC_OR_INDEX_HOST_RE.test(host)) {
+    return null;
+  }
+
+  // Filter out bare generic index roots like doi.org / crossref.org / kemdikbud.go.id / doaj.org
+  if (
+    (/(?:^|\.)(?:doi\.org|dx\.doi\.org|crossref\.org|doaj\.org|kemdikbud\.go\.id|kemdiktisaintek\.go\.id|ristekbrin\.go\.id|ristekdikti\.go\.id)$/i.test(
+      host,
+    ) &&
+      (path === '' || path === '/journals' || path === '/search' || path === '/toc')) ||
+    (context.includes('doi') && /(?:^|\.)doi\.org$/i.test(host))
+  ) {
+    return null;
+  }
+
+  // Filter out pure pagination/listing URLs
+  if (/\/journals\/?$/i.test(path) && parsed.searchParams.has('page')) {
+    return null;
+  }
+
+  if (/\b(?:template|guideline|petunjuk|format\s+naskah)\b/i.test(context)) {
+    return { kind: 'template', url: normalized };
+  }
+
+  return { kind: 'website', url: normalized };
+}
+
+function extractUrlsFromText(text: string): string[] {
+  const matches = text.match(/https?:\/\/[^\s"'<>|;,)]+/gi) ?? [];
+  return matches.map((m) => m.replace(/[.)]+$/, ''));
+}
+
+function mapSubjectAreaToField(
+  subjectArea: string | null,
+  journalName: string,
+): JournalField {
+  if (subjectArea) {
+    for (const rule of SUBJECT_FIELD_RULES) {
+      if (rule.pattern.test(subjectArea)) {
+        return rule.field;
+      }
+    }
+  }
+  if (journalName) {
+    for (const rule of SUBJECT_FIELD_RULES) {
+      if (rule.pattern.test(journalName)) {
+        return rule.field;
+      }
+    }
+  }
+  return 'Umum';
+}
+
+function extractSintaRankFromText(text: string): SintaRank | null {
+  const accredited = /\bs\s*([1-6])\s*(?:[-–]?\s*accredited|terakreditasi)\b/i.exec(text);
+  if (accredited) return Number(accredited[1]) as SintaRank;
+  const sintaLabel = /\bsinta\s*[-:]?\s*([1-6])\b/i.exec(text);
+  if (sintaLabel) return Number(sintaLabel[1]) as SintaRank;
+  const standalone = /^(?:s\s*([1-6])|([1-6]))$/i.exec(text.trim());
+  if (standalone) return Number(standalone[1] || standalone[2]) as SintaRank;
+  return null;
+}
+
+function extractEIssnFromText(text: string): string | null {
+  const explicit =
+    /\be\s*[-–]?\s*issn\s*[:=]?\s*([0-9]{4}\s*[-–]?\s*[0-9]{3}[0-9Xx])\b/i.exec(text);
+  if (explicit) {
+    return normalizeEIssn(explicit[1].replace(/[–]/g, '-'));
+  }
+  return null;
+}
+
+function stripLabeledMetadata(text: string): string {
+  return text
+    .replace(/(?:e|p)\s*[-–]?\s*issn\s*[:=]?\s*[0-9Xx\-–\s]*/gi, ' ')
+    .replace(/\bsubject\s*area\s*[:=]?\s*/gi, ' ')
+    .replace(/\b(?:publisher|penerbit)\s*[:=]?\s*/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isPureMetadataSegment(segment: string): boolean {
+  const t = segment.trim();
+  if (!t) return true;
+  if (isUrlLikeToken(t)) return true;
+  if (/^https?:\/\//i.test(t)) return true;
+  if (PLACEHOLDER_URL_VALUES.has(t.toLowerCase())) return true;
+  if (METADATA_ONLY_LINE_RE.test(t)) return true;
+  if (/^[0-9]{4}-[0-9]{3}[0-9Xx]$/.test(t)) return true;
+  if (/^[0-9.,\s%+-]+$/.test(t)) return true;
+  if (/^(?:s\s*[1-6]|sinta\s*[1-6])$/i.test(t)) return true;
+  return false;
+}
+
+function parseLabeledSegments(tokens: Array<{ header: string; text: string }>): {
+  lines: string[];
+  eIssn: string | null;
+  subjectArea: string | null;
+  publisher: string | null;
+  sintaRank: SintaRank | null;
+  editorEmail: string | null;
+  typeHint: JournalType | null;
+  hasExplicitJournalNameCandidate: boolean;
+} {
+  const lines: string[] = [];
+  let eIssn: string | null = null;
+  let subjectArea: string | null = null;
+  let publisher: string | null = null;
+  let sintaRank: SintaRank | null = null;
+  let editorEmail: string | null = null;
+  let typeHint: JournalType | null = null;
+  let hasExplicitJournalNameCandidate = false;
+
+  for (const token of tokens) {
+    const rawParts = token.text
+      .split(/[\r\n]+|\s*\|\s*/)
+      .map((p) => p.replace(/\s+/g, ' ').trim())
+      .filter(Boolean);
+    for (const part of rawParts) {
+      lines.push(part);
+    }
+  }
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    const nextLine = i + 1 < lines.length ? lines[i + 1] : '';
+
+    if (!eIssn) {
+      const inlineEIssn = extractEIssnFromText(line);
+      if (inlineEIssn) {
+        eIssn = inlineEIssn;
+      } else if (/^e\s*[-–]?\s*issn\s*[:=]?$/i.test(line) && nextLine) {
+        const cleanedNext = nextLine.replace(/[–]/g, '-').trim();
+        if (/^[0-9]{4}\s*-?\s*[0-9]{3}[0-9Xx]$/.test(cleanedNext)) {
+          eIssn = normalizeEIssn(cleanedNext);
+        }
+      }
+    }
+
+    if (!sintaRank) {
+      const rank = extractSintaRankFromText(line);
+      if (rank !== null) sintaRank = rank;
+    }
+
+    if (!subjectArea) {
+      const subInline = /^subject\s*area\s*[:=]\s*(.+)$/i.exec(line);
+      if (subInline) {
+        const candidate = subInline[1]
+          .replace(/\b(?:s\s*[1-6]\s*accredited|accredited|impact|h5[-_\s]?index|citations?|google\s*scholar|garuda|editor\s*url)\b.*$/i, '')
+          .trim();
+        if (candidate && !PLACEHOLDER_URL_VALUES.has(candidate.toLowerCase())) {
+          subjectArea = candidate;
+        }
+      } else if (/^subject\s*area\s*[:=]?$/i.test(line) && nextLine && !isPureMetadataSegment(nextLine)) {
+        subjectArea = nextLine;
+      }
+    }
+
+    if (!publisher) {
+      const pubInline = /^(?:publisher|penerbit)\s*[:=]\s*(.+)$/i.exec(line);
+      if (pubInline) {
+        const val = emptyToNull(pubInline[1]);
+        if (val && !PLACEHOLDER_URL_VALUES.has(val.toLowerCase())) {
+          publisher = val;
+        }
+      } else if (
+        /^(?:publisher|penerbit)\s*[:=]?$/i.test(line) &&
+        nextLine &&
+        !isPureMetadataSegment(nextLine)
+      ) {
+        publisher = nextLine;
+      }
+    }
+
+    if (!editorEmail) {
+      const emailMatch = /([^\s@"'<>]+@[^\s@"'<>]+\.[^\s@"'<>]+)/.exec(line);
+      if (emailMatch && FIELD_PATTERNS.email.test(emailMatch[1])) {
+        editorEmail = emailMatch[1];
+      }
+    }
+
+    if (
+      !typeHint &&
+      /^(?:jenis|type)\s*[:=]?\s*(penelitian|pengabdian)\b/i.test(line)
+    ) {
+      typeHint = /pengabdian/i.test(line) ? 'Pengabdian' : 'Penelitian';
+    }
+  }
+
+  for (const token of tokens) {
+    const normHeader = normalizeHeaderKey(token.header);
+    if (normHeader.includes('href') || normHeader.includes('url') || normHeader.includes('link')) {
+      continue;
+    }
+    const rawParts = token.text
+      .split(/[\r\n]+|\s*\|\s*/)
+      .map((p) => p.replace(/\s+/g, ' ').trim())
+      .filter(Boolean);
+    for (const part of rawParts) {
+      if (
+        !isPureMetadataSegment(part) &&
+        part.length >= FIELD_LIMITS.nameMin &&
+        !PUBLISHER_HINT_RE.test(part)
+      ) {
+        hasExplicitJournalNameCandidate = true;
+        break;
+      }
+      if (!isPureMetadataSegment(part) && /\b(?:jurnal|journal|buletin|bulletin|majalah|media|archives|review)\b/i.test(part)) {
+        hasExplicitJournalNameCandidate = true;
+        break;
+      }
+    }
+    if (hasExplicitJournalNameCandidate) break;
+  }
+
+  return {
+    lines,
+    eIssn,
+    subjectArea,
+    publisher,
+    sintaRank,
+    editorEmail,
+    typeHint,
+    hasExplicitJournalNameCandidate,
+  };
+}
+
+function parseWebScraperSintaCsv(headers: string[], dataRows: string[][]): CsvParseResult {
+  const startUrlIdx = headers.findIndex((h) => normalizeHeaderKey(h) === 'webscraperstarturl');
+  const orderIdx = headers.findIndex((h) => normalizeHeaderKey(h) === 'webscraperorder');
+
+  const startUrls = new Set<string>();
+  if (startUrlIdx >= 0) {
+    for (const r of dataRows) {
+      const val = r[startUrlIdx]?.trim();
+      if (val) {
+        const norm = normalizeUrl(val);
+        if (norm) startUrls.add(norm.replace(/\/+$/, '').toLowerCase());
+      }
+    }
+  }
+
+  interface ScraperRow {
+    rowNumber: number;
+    cells: string[];
+    order: ReturnType<typeof getScraperOrderParts>;
+    nonEmptyDataTokens: Array<{ colIdx: number; header: string; text: string }>;
+    isMetadataOnly: boolean;
+    hasAnyContent: boolean;
+  }
+
+  const parsedRows: ScraperRow[] = [];
+
+  for (let i = 0; i < dataRows.length; i += 1) {
+    const row = dataRows[i];
+    const orderRaw = orderIdx >= 0 && orderIdx < row.length ? row[orderIdx] : '';
+    const order = getScraperOrderParts(orderRaw);
+
+    const tokens: Array<{ colIdx: number; header: string; text: string }> = [];
+    for (let c = 0; c < headers.length; c += 1) {
+      const h = headers[c];
+      if (isIgnoredScraperHeader(h)) continue;
+      const text = c < row.length ? row[c].trim() : '';
+      if (!text) continue;
+      tokens.push({ colIdx: c, header: h, text });
+    }
+
+    if (tokens.length === 0) continue;
+
+    // Check if row only carries metadata/links (continuation fragment) rather than a new journal entry
+    const textTokens = tokens.filter((t) => {
+      const nh = normalizeHeaderKey(t.header);
+      return !nh.includes('href');
+    });
+    const hasTitleLikeText = textTokens.some((t) => {
+      const parts = t.text
+        .split(/[\r\n]+|\s*\|\s*/)
+        .map((p) => p.replace(/\s+/g, ' ').trim())
+        .filter(Boolean);
+      return parts.some((p) => {
+        if (isPureMetadataSegment(p)) return false;
+        if (p.length < 4) return false;
+        if (/^data$/i.test(t.header.trim())) return true;
+        return /\b(?:jurnal|journal|buletin|bulletin|majalah|media|archives|review|annals)\b/i.test(p);
+      });
+    });
+
+    const primaryColIdx = headers.findIndex((h) => /^data$/i.test(h.trim()));
+    const primaryCellVal =
+      primaryColIdx >= 0 && primaryColIdx < row.length ? row[primaryColIdx].trim() : '';
+    const primaryLooksMetadata =
+      !primaryCellVal ||
+      primaryCellVal
+        .split(/[\r\n]+|\s*\|\s*/)
+        .map((p) => p.trim())
+        .filter(Boolean)
+        .every((p) => isPureMetadataSegment(p));
+
+    const isMetadataOnly = !hasTitleLikeText && primaryLooksMetadata;
+
+    parsedRows.push({
+      rowNumber: i + 2,
+      cells: row,
+      order,
+      nonEmptyDataTokens: tokens,
+      isMetadataOnly,
+      hasAnyContent: tokens.length > 0,
+    });
+  }
+
+  // Merge continuation rows belonging to the same prefix ID
+  interface ScraperGroup {
+    rowNumber: number;
+    groupPrefix: string;
+    scrapePrefix: string;
+    tokens: Array<{ header: string; text: string }>;
+    rowsMerged: number;
+  }
+
+  const groups: ScraperGroup[] = [];
+  const groupByExact = new Map<string, ScraperGroup>();
+  const groupByHierarchical = new Map<string, ScraperGroup>();
+
+  for (const sRow of parsedRows) {
+    const { exactId, groupPrefix, scrapePrefix } = sRow.order;
+
+    // 1. Exact same web_scraper_order ID or hierarchical child (e.g. 1798089751-1 & 1798089751-1-2)
+    let targetGroup: ScraperGroup | undefined;
+    if (exactId && groupByExact.has(exactId)) {
+      targetGroup = groupByExact.get(exactId);
+    } else if (groupPrefix && groupByHierarchical.has(groupPrefix) && exactId !== groupPrefix) {
+      targetGroup = groupByHierarchical.get(groupPrefix);
+    } else if (!exactId && groups.length > 0 && sRow.isMetadataOnly) {
+      // Continuation row with empty web_scraper_order
+      targetGroup = groups[groups.length - 1];
+    } else if (
+      scrapePrefix &&
+      groups.length > 0 &&
+      groups[groups.length - 1].scrapePrefix === scrapePrefix &&
+      sRow.isMetadataOnly
+    ) {
+      // Same scrape batch prefix (e.g. 1798089751-1 followed by metadata-only 1798089751-2)
+      targetGroup = groups[groups.length - 1];
+    }
+
+    if (targetGroup) {
+      for (const tok of sRow.nonEmptyDataTokens) {
+        targetGroup.tokens.push({ header: tok.header, text: tok.text });
+      }
+      targetGroup.rowsMerged += 1;
+      if (exactId) groupByExact.set(exactId, targetGroup);
+      if (groupPrefix && !groupByHierarchical.has(groupPrefix)) {
+        groupByHierarchical.set(groupPrefix, targetGroup);
+      }
+    } else {
+      const newGroup: ScraperGroup = {
+        rowNumber: sRow.rowNumber,
+        groupPrefix,
+        scrapePrefix,
+        tokens: sRow.nonEmptyDataTokens.map((t) => ({ header: t.header, text: t.text })),
+        rowsMerged: 1,
+      };
+      groups.push(newGroup);
+      if (exactId) groupByExact.set(exactId, newGroup);
+      if (groupPrefix) groupByHierarchical.set(groupPrefix, newGroup);
+    }
+  }
+
+  let mergedRowCount = 0;
+  const items: CsvParsedItem[] = [];
+
+  for (const group of groups) {
+    if (group.rowsMerged > 1) {
+      mergedRowCount += group.rowsMerged - 1;
+    }
+
+    const parsed = parseLabeledSegments(group.tokens);
+
+    // Check explicit column headers for overrides (e.g. e_issn, subject_area, publisher, sinta_rank)
+    let headerEIssn: string | null = null;
+    let headerSubjectArea: string | null = null;
+    let headerPublisher: string | null = null;
+    let headerSintaRank: SintaRank | null = null;
+    let headerName: string | null = null;
+    let headerType: JournalType | null = null;
+
+    // Pair text tokens with adjacent `-href` / label context for URL classification
+    const sintaUrls: string[] = [];
+    const templateUrls: string[] = [];
+    const websiteUrlsPrimary: string[] = []; // explicit website/editor/journal URLs
+    const websiteUrlsFallback: string[] = []; // any other clean non-index URL
+
+    const labelByBaseHeader = new Map<string, string>();
+    for (const tok of group.tokens) {
+      const h = tok.header.trim();
+      if (!/[-_]href$/i.test(h)) {
+        const base = normalizeHeaderKey(h);
+        const existingLabel = labelByBaseHeader.get(base) ?? '';
+        labelByBaseHeader.set(base, `${existingLabel} ${tok.text}`.trim());
+      }
+    }
+
+    for (const tok of group.tokens) {
+      const h = tok.header.trim();
+      const nh = normalizeHeaderKey(h);
+      const isHrefCol = /[-_]href$/i.test(h);
+      const baseKey = normalizeHeaderKey(h.replace(/[-_]href$/i, ''));
+      const labelHint = isHrefCol ? labelByBaseHeader.get(baseKey) ?? '' : tok.text;
+
+      // Collect URLs from direct cell values and embedded URLs in text
+      const candidateUrls: string[] = [];
+      if (isHrefCol || isUrlLikeToken(tok.text)) {
+        candidateUrls.push(tok.text);
+      } else {
+        candidateUrls.push(...extractUrlsFromText(tok.text));
+      }
+
+      for (const rawUrl of candidateUrls) {
+        const classified = classifyScraperUrl(rawUrl, h, labelHint, startUrls);
+        if (!classified) continue;
+        if (classified.kind === 'sinta') {
+          sintaUrls.push(classified.url);
+        } else if (classified.kind === 'template') {
+          templateUrls.push(classified.url);
+        } else {
+          const ctx = `${h} ${labelHint}`.toLowerCase();
+          if (/\b(?:website|web\s*jurnal|editor|ojs|homepage|journal\s*url|link\s*jurnal)\b/i.test(ctx)) {
+            websiteUrlsPrimary.push(classified.url);
+          } else {
+            websiteUrlsFallback.push(classified.url);
+          }
+        }
+      }
+
+      if (isHrefCol) continue;
+
+      if (!headerName && /^(?:name|namajurnal|journalname|title|judul)$/.test(nh)) {
+        headerName = emptyToNull(tok.text.replace(/\s+/g, ' '));
+      } else if (!headerEIssn && /^(?:eissn|electronicissn)$/.test(nh)) {
+        headerEIssn = extractEIssnFromText(`E-ISSN: ${tok.text}`) ?? normalizeEIssn(tok.text);
+      } else if (!headerSubjectArea && /^(?:subjectarea|subject|bidang)$/.test(nh)) {
+        headerSubjectArea = emptyToNull(tok.text.replace(/\s+/g, ' '));
+      } else if (!headerPublisher && /^(?:publisher|penerbit|affiliation|afiliasi)$/.test(nh)) {
+        headerPublisher = emptyToNull(tok.text.replace(/\s+/g, ' '));
+      } else if (!headerSintaRank && /^(?:sintarank|sinta|rank|peringkat|accreditation)$/.test(nh)) {
+        headerSintaRank = extractSintaRankFromText(tok.text);
+      } else if (!headerType && /^(?:type|jenis)$/.test(nh)) {
+        if (/pengabdian/i.test(tok.text)) headerType = 'Pengabdian';
+        else if (/penelitian/i.test(tok.text)) headerType = 'Penelitian';
+      }
+    }
+
+    // Extract journal name & publisher from unlabeled lines (data, data2..data20)
+    const candidateTextLines: string[] = [];
+    for (const line of parsed.lines) {
+      if (isPureMetadataSegment(line)) continue;
+      if (PLACEHOLDER_URL_VALUES.has(line.toLowerCase())) continue;
+      if (/^https?:\/\//i.test(line)) continue;
+      const cleanedLine = stripLabeledMetadata(line);
+      if (cleanedLine.length < FIELD_LIMITS.nameMin) continue;
+      if (isPureMetadataSegment(cleanedLine)) continue;
+      candidateTextLines.push(cleanedLine);
+    }
+
+    // Deduplicate candidate lines preserving order
+    const uniqueCandidates: string[] = [];
+    for (const line of candidateTextLines) {
+      const key = line.toLowerCase();
+      if (!uniqueCandidates.some((c) => c.toLowerCase() === key)) {
+        uniqueCandidates.push(line);
+      }
+    }
+
+    let journalName = headerName ?? '';
+    if (!journalName) {
+      // Prefer a line explicitly naming a journal, else first non-publisher line, else first candidate
+      const journalLike = uniqueCandidates.find((l) =>
+        /\b(?:jurnal|journal|buletin|bulletin|majalah|media|archives|review|annals|proceedings|prosiding)\b/i.test(
+          l,
+        ),
+      );
+      const nonPub = uniqueCandidates.find((l) => !PUBLISHER_HINT_RE.test(l));
+      journalName = journalLike ?? nonPub ?? uniqueCandidates[0] ?? '';
+    }
+
+    let publisher = headerPublisher ?? parsed.publisher;
+    if (!publisher) {
+      const nameLower = journalName.toLowerCase();
+      const pubCandidates = uniqueCandidates.filter(
+        (l) => l.toLowerCase() !== nameLower && l !== parsed.subjectArea,
+      );
+      const explicitPub = pubCandidates.find((l) => PUBLISHER_HINT_RE.test(l));
+      publisher = explicitPub ?? pubCandidates[0] ?? null;
+    }
+
+    // E-ISSN priority strictly; if empty/missing, keep null (never substitute P-ISSN)
+    const eIssn = headerEIssn ?? parsed.eIssn ?? null;
+    const finalEIssn =
+      eIssn && FIELD_PATTERNS.eIssn.test(eIssn.trim()) ? eIssn.trim() : null;
+
+    const subjectArea = headerSubjectArea ?? parsed.subjectArea ?? null;
+    const sintaRank = headerSintaRank ?? parsed.sintaRank ?? null;
+    const field = mapSubjectAreaToField(subjectArea, journalName);
+
+    const type: JournalType =
+      headerType ??
+      parsed.typeHint ??
+      (PENGABDIAN_HINT_RE.test(`${journalName} ${subjectArea ?? ''}`)
+        ? 'Pengabdian'
+        : 'Penelitian');
+
+    const websiteUrl = websiteUrlsPrimary[0] ?? websiteUrlsFallback[0] ?? null;
+    const sintaUrl = sintaUrls[0] ?? null;
+    const templateUrl = templateUrls[0] ?? null;
+
+    const rawData: JournalInput = {
+      name: journalName.slice(0, FIELD_LIMITS.nameMax),
+      publisher: publisher ? publisher.slice(0, FIELD_LIMITS.publisherMax) : null,
+      eIssn: finalEIssn,
+      type,
+      field,
+      sintaRank,
+      accreditationValidUntil: null,
+      publicationFrequencyPerYear: null,
+      publicationMonths: null,
+      editorName: null,
+      editorEmail: parsed.editorEmail,
+      editorPhone: null,
+      apcAmount: null,
+      apcCurrency: null,
+      apcNote: null,
+      websiteUrl,
+      sintaUrl,
+      templateUrl,
+      lastVerifiedAt: null,
+      isSample: false,
+    };
+
+    const issues: ValidationIssue[] = [];
+    if (!rawData.name || rawData.name.trim().length < FIELD_LIMITS.nameMin) {
+      issues.push({
+        column: 'name',
+        reason: `Nama jurnal tidak terdeteksi (minimal ${FIELD_LIMITS.nameMin} karakter).`,
+      });
+    }
+    if (rawData.sintaRank === null) {
+      issues.push({
+        column: 'sintaRank',
+        reason: 'Peringkat SINTA (S1–S6 Accredited) tidak ditemukan atau tidak valid.',
+      });
+    }
+
+    const extraIssues = validateJournalInputDetailed(rawData);
+    for (const extra of extraIssues) {
+      if (!issues.some((i) => i.column === extra.column)) {
+        issues.push(extra);
+      }
+    }
+
+    const data = sanitizeJournalPayload(rawData);
+
+    items.push({
+      rowNumber: group.rowNumber,
+      data,
+      issues,
+      errors: issues.map((i) => `${i.column}: ${i.reason}`),
+    });
+  }
+
+  return {
+    items,
+    detectedFormat: 'sinta_scraper',
+    rawRowCount: dataRows.length,
+    mergedRowCount,
+  };
+}
+
+export function parseCsvToJournals(csvText: string): CsvParseResult {
   const rows = parseCsvRows(csvText);
   if (rows.length < 2) {
     return {
@@ -725,6 +1448,13 @@ export function parseCsvToJournals(csvText: string): {
   }
 
   const headers = rows[0].map((h) => h.trim());
+  const hasAllStandardRequired = REQUIRED_CSV_COLUMNS.every((col) => headers.includes(col));
+
+  // Auto-detect Web Scraper SINTA CSV format when standard required columns are absent
+  if (!hasAllStandardRequired && isWebScraperSintaHeaders(headers)) {
+    return parseWebScraperSintaCsv(headers, rows.slice(1));
+  }
+
   const normalizedHeaderMap = new Map<string, number>();
   headers.forEach((h, i) => {
     const key = normalizeHeaderKey(h);
@@ -737,7 +1467,7 @@ export function parseCsvToJournals(csvText: string): {
   if (missingRequired.length > 0) {
     return {
       items: [],
-      headerError: `Header CSV wajib belum lengkap. Kolom yang kurang: ${missingRequired.join(', ')}. Unduh template CSV untuk format yang benar.`,
+      headerError: `Header CSV wajib belum lengkap. Kolom yang kurang: ${missingRequired.join(', ')}. Unduh template CSV atau gunakan file ekspor Web Scraper SINTA.`,
     };
   }
 
@@ -967,5 +1697,10 @@ export function parseCsvToJournals(csvText: string): {
     };
   });
 
-  return { items };
+  return {
+    items,
+    detectedFormat: 'standard',
+    rawRowCount: rows.length - 1,
+    mergedRowCount: 0,
+  };
 }

@@ -25,6 +25,7 @@ import {
   isSafeHttpUrl,
   normalizeUrl,
   parseCsvToJournals,
+  type CsvDetectedFormat,
   type CsvParsedItem,
 } from '../lib/journalUtils';
 import {
@@ -90,6 +91,11 @@ export function AdminPanel({
   const [deleteTarget, setDeleteTarget] = useState<JournalRecord | null>(null);
   const [busy, setBusy] = useState(false);
   const [csvPreview, setCsvPreview] = useState<CsvParsedItem[] | null>(null);
+  const [csvFormatInfo, setCsvFormatInfo] = useState<{
+    format: CsvDetectedFormat;
+    rawRowCount: number;
+    mergedRowCount: number;
+  } | null>(null);
   const [csvHeaderError, setCsvHeaderError] = useState<string | null>(null);
   const [importProgress, setImportProgress] = useState<CsvImportProgress | null>(null);
   const [importReport, setImportReport] = useState<CsvImportReport | null>(null);
@@ -251,9 +257,19 @@ export function AdminPanel({
       if (result.headerError) {
         setCsvHeaderError(result.headerError);
         setCsvPreview(null);
+        setCsvFormatInfo(null);
       } else {
         setCsvHeaderError(null);
         setCsvPreview(result.items);
+        setCsvFormatInfo(
+          result.detectedFormat
+            ? {
+                format: result.detectedFormat,
+                rawRowCount: result.rawRowCount ?? result.items.length,
+                mergedRowCount: result.mergedRowCount ?? 0,
+              }
+            : null,
+        );
       }
     };
     reader.readAsText(file, 'utf-8');
@@ -279,6 +295,7 @@ export function AdminPanel({
       });
       setImportReport(report);
       setCsvPreview(null);
+      setCsvFormatInfo(null);
       const msg = `Impor selesai: ${report.createdCount} baru, ${report.updatedCount} diperbarui, ${report.failedCount} gagal.`;
       onNotify(msg, report.failedCount > 0 && report.createdCount + report.updatedCount === 0 ? 'error' : 'success');
       await onRefresh();
@@ -389,8 +406,11 @@ export function AdminPanel({
         </div>
 
         <p className="text-xs text-slate-600 leading-relaxed">
-          Kolom wajib impor CSV:{' '}
+          Kolom wajib impor CSV standar:{' '}
           <span className="font-mono text-[#0f2942]">{REQUIRED_CSV_COLUMNS.join(', ')}</span>.
+          Mendukung deteksi otomatis format ekspor{' '}
+          <strong className="font-semibold text-[#0f2942]">Web Scraper SINTA</strong>{' '}
+          (<code className="font-mono">web_scraper_order</code>, <code className="font-mono">data</code>..<code className="font-mono">data20</code>).
           Kolom lain opsional (kosong disimpan sebagai <code className="font-mono">null</code> dan tampil sebagai &ldquo;{UNVERIFIED_LABEL}&rdquo;).
           Impor diproses per batch maks {IMPORT_BATCH_SIZE} baris dengan deduplikasi berdasarkan <code className="font-mono">eIssn</code> atau kombinasi <code className="font-mono">name + publisher</code>.
         </p>
@@ -503,15 +523,30 @@ export function AdminPanel({
               <h2 className="text-sm font-semibold text-[#0f2942]">
                 Pratinjau Impor CSV ({validCsvCount} valid, {invalidCsvCount} gagal validasi)
               </h2>
-              <p className="text-xs text-slate-600 mt-0.5">
-                Baris valid akan digabungkan dengan aman (field kosong dari CSV tidak menimpa data yang sudah terisi).
-              </p>
+              {csvFormatInfo?.format === 'sinta_scraper' ? (
+                <p className="text-xs text-[#13315c] font-medium mt-0.5">
+                  Format terdeteksi otomatis: Web Scraper SINTA ({csvFormatInfo.rawRowCount} baris CSV
+                  {csvFormatInfo.mergedRowCount > 0
+                    ? `, ${csvFormatInfo.mergedRowCount} baris lanjutan digabung`
+                    : ''}
+                  {' → '}
+                  {csvPreview.length} jurnal; default <code className="font-mono">type=&quot;Penelitian&quot;</code>,{' '}
+                  <code className="font-mono">isSample=false</code>).
+                </p>
+              ) : (
+                <p className="text-xs text-slate-600 mt-0.5">
+                  Baris valid akan digabungkan dengan aman (field kosong dari CSV tidak menimpa data yang sudah terisi).
+                </p>
+              )}
             </div>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => setCsvPreview(null)}
+                onClick={() => {
+                  setCsvPreview(null);
+                  setCsvFormatInfo(null);
+                }}
                 className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
               >
                 Batal
