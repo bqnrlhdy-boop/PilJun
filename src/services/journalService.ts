@@ -27,6 +27,7 @@ import {
   buildDedupKey,
   emptyToNull,
   normalizeEIssn,
+  normalizeSintaRank,
   sanitizeJournalPayload,
   stripUndefined,
   validateJournalInput,
@@ -45,8 +46,9 @@ import {
 
 const JOURNALS_COLLECTION = 'journals';
 const ADMINS_COLLECTION = 'admins';
-const LIST_LIMIT = 200;
-const DEDUP_PAGE_SIZE = 500;
+const LIST_PAGE_SIZE = 500;
+const MAX_LIST_PAGES = 20;
+const FALLBACK_LIST_LIMIT = 5000;
 
 const OPTIONAL_STRING_FIELDS = [
   'publisher',
@@ -68,11 +70,7 @@ function generateSafeId(prefix = 'jrn'): string {
 }
 
 function mapDocToJournal(id: string, data: Record<string, unknown>): JournalRecord {
-  const sintaRaw = data.sintaRank;
-  const sintaRank =
-    typeof sintaRaw === 'number' && Number.isInteger(sintaRaw) && sintaRaw >= 1 && sintaRaw <= 6
-      ? (sintaRaw as JournalRecord['sintaRank'])
-      : null;
+  const sintaRank = normalizeSintaRank(data.sintaRank);
 
   const freqRaw = data.publicationFrequencyPerYear;
   const publicationFrequencyPerYear =
@@ -138,61 +136,55 @@ function requireDb() {
   return db;
 }
 
-export async function fetchJournals(): Promise<JournalRecord[]> {
+/**
+ * Muat seluruh jurnal secara berhalaman agar filter SINTA 1–6, pencarian,
+ * dan admin selalu melihat seluruh data di Firestore (tidak terpotong di 200 baris).
+ */
+async function fetchAllJournalsPaginated(): Promise<JournalRecord[]> {
   const activeDb = requireDb();
-  try {
-    // Explicit where('type', 'in', ...) matches Firestore security rule query enforcer
-    const q = query(
-      collection(activeDb, JOURNALS_COLLECTION),
-      where('type', 'in', ['Penelitian', 'Pengabdian']),
-      limit(LIST_LIMIT),
-    );
-    const snapshot = await getDocs(q);
-    return snapshot.docs.map((docSnap) =>
-      mapDocToJournal(docSnap.id, docSnap.data() as Record<string, unknown>),
-    );
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, JOURNALS_COLLECTION);
-  }
-}
-
-/** Muat seluruh jurnal yang ada (berhalaman) untuk deduplikasi impor CSV. */
-async function fetchAllExistingForDedup(): Promise<JournalRecord[]> {
-  const activeDb = requireDb();
+  const seenIds = new Set<string>();
   const results: JournalRecord[] = [];
   let lastDoc: QueryDocumentSnapshot<DocumentData> | null = null;
 
   try {
-    while (true) {
+    for (let page = 0; page < MAX_LIST_PAGES; page += 1) {
+      // Explicit where('type', 'in', ...) matches Firestore security rule query enforcer
       const q: Query<DocumentData> = lastDoc
         ? query(
             collection(activeDb, JOURNALS_COLLECTION),
             where('type', 'in', ['Penelitian', 'Pengabdian']),
             orderBy(documentId()),
             startAfter(lastDoc),
-            limit(DEDUP_PAGE_SIZE),
+            limit(LIST_PAGE_SIZE),
           )
         : query(
             collection(activeDb, JOURNALS_COLLECTION),
             where('type', 'in', ['Penelitian', 'Pengabdian']),
             orderBy(documentId()),
-            limit(DEDUP_PAGE_SIZE),
+            limit(LIST_PAGE_SIZE),
           );
 
       const snapshot: QuerySnapshot<DocumentData> = await getDocs(q);
       for (const snap of snapshot.docs) {
-        results.push(mapDocToJournal(snap.id, snap.data() as Record<string, unknown>));
+        if (!seenIds.has(snap.id)) {
+          seenIds.add(snap.id);
+          results.push(mapDocToJournal(snap.id, snap.data() as Record<string, unknown>));
+        }
       }
-      if (snapshot.docs.length < DEDUP_PAGE_SIZE) break;
+      if (snapshot.docs.length < LIST_PAGE_SIZE) break;
       lastDoc = snapshot.docs[snapshot.docs.length - 1];
     }
     return results;
   } catch (error) {
-    // Fallback jika indeks orderBy documentId + where belum tersedia
+    if (isQuotaExceededError(error)) {
+      handleFirestoreError(error, OperationType.LIST, JOURNALS_COLLECTION);
+    }
+
+    // Fallback tanpa orderBy documentId jika indeks komposit belum tersedia
     const fallbackQ = query(
       collection(activeDb, JOURNALS_COLLECTION),
       where('type', 'in', ['Penelitian', 'Pengabdian']),
-      limit(1000),
+      limit(FALLBACK_LIST_LIMIT),
     );
     try {
       const fallbackSnap = await getDocs(fallbackQ);
@@ -203,6 +195,15 @@ async function fetchAllExistingForDedup(): Promise<JournalRecord[]> {
       handleFirestoreError(error, OperationType.LIST, JOURNALS_COLLECTION);
     }
   }
+}
+
+export async function fetchJournals(): Promise<JournalRecord[]> {
+  return fetchAllJournalsPaginated();
+}
+
+/** Muat seluruh jurnal yang ada (berhalaman) untuk deduplikasi impor CSV. */
+async function fetchAllExistingForDedup(): Promise<JournalRecord[]> {
+  return fetchAllJournalsPaginated();
 }
 
 /** Susun payload update yang aman: hanya timpa field opsional jika nilai baru tidak null. */

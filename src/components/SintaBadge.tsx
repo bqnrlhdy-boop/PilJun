@@ -1,9 +1,9 @@
 import { AlertTriangle, Clock } from 'lucide-react';
-import { getAccreditationInfo } from '../lib/journalUtils';
+import { getAccreditationInfo, normalizeSintaRank } from '../lib/journalUtils';
 import { UNVERIFIED_LABEL, type SintaRank } from '../types/journal';
 
 interface SintaBadgeProps {
-  rank: SintaRank | null;
+  rank: SintaRank | number | string | null | undefined;
   size?: 'sm' | 'md';
 }
 
@@ -17,10 +17,11 @@ const RANK_STYLES: Record<SintaRank, string> = {
 };
 
 export function SintaBadge({ rank, size = 'sm' }: SintaBadgeProps) {
+  const normalizedRank = normalizeSintaRank(rank);
   const paddingClass =
     size === 'md' ? 'px-2.5 py-1 text-xs font-semibold' : 'px-2 py-0.5 text-[11px] font-semibold';
 
-  if (rank === null) {
+  if (normalizedRank === null) {
     return (
       <span
         className={`inline-flex items-center rounded border border-dashed border-slate-300 bg-slate-50 text-slate-500 whitespace-nowrap shrink-0 ${paddingClass}`}
@@ -32,9 +33,9 @@ export function SintaBadge({ rank, size = 'sm' }: SintaBadgeProps) {
 
   return (
     <span
-      className={`inline-flex items-center rounded border tabular-nums tracking-tight whitespace-nowrap shrink-0 ${RANK_STYLES[rank]} ${paddingClass}`}
+      className={`inline-flex items-center rounded border tabular-nums tracking-tight whitespace-nowrap shrink-0 ${RANK_STYLES[normalizedRank]} ${paddingClass}`}
     >
-      SINTA {rank}
+      SINTA {normalizedRank}
     </span>
   );
 }

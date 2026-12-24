@@ -32,6 +32,7 @@ import {
   formatMonths,
   getApcSortValue,
   matchesApcRange,
+  normalizeSintaRank,
 } from './lib/journalUtils';
 import { checkAdminAccess, fetchJournals } from './services/journalService';
 import {
@@ -279,10 +280,12 @@ export default function App() {
       if (typeFilter !== 'all' && j.type !== typeFilter) return false;
       if (fieldFilter !== 'all' && j.field !== fieldFilter) return false;
       if (sintaFilter !== 'all') {
+        const rank = normalizeSintaRank(j.sintaRank);
         if (sintaFilter === 'unverified') {
-          if (j.sintaRank !== null) return false;
-        } else if (j.sintaRank !== Number(sintaFilter)) {
-          return false;
+          if (rank !== null) return false;
+        } else {
+          const targetRank = normalizeSintaRank(sintaFilter);
+          if (targetRank === null || rank !== targetRank) return false;
         }
       }
       if (monthFilter !== 'all') {
@@ -296,14 +299,14 @@ export default function App() {
     sorted.sort((a, b) => {
       switch (sortBy) {
         case 'sinta_asc': {
-          const ra = a.sintaRank ?? 99;
-          const rb = b.sintaRank ?? 99;
+          const ra = normalizeSintaRank(a.sintaRank) ?? 99;
+          const rb = normalizeSintaRank(b.sintaRank) ?? 99;
           if (ra !== rb) return ra - rb;
           return a.name.localeCompare(b.name, 'id');
         }
         case 'sinta_desc': {
-          const ra = a.sintaRank ?? -1;
-          const rb = b.sintaRank ?? -1;
+          const ra = normalizeSintaRank(a.sintaRank) ?? -1;
+          const rb = normalizeSintaRank(b.sintaRank) ?? -1;
           if (ra !== rb) return rb - ra;
           return a.name.localeCompare(b.name, 'id');
         }

@@ -211,6 +211,30 @@ export function normalizeEIssn(raw: string | null | undefined): string | null {
   return trimmed.toUpperCase();
 }
 
+/**
+ * Normalisasi sintaRank dari berbagai format data (number, "3", "SINTA 3", "S3")
+ * menjadi bilangan bulat 1–6 atau null.
+ * Catatan: validasi ketat impor CSV (/^[1-6]$/) tetap dilakukan terpisah di parseCsvToJournals.
+ */
+export function normalizeSintaRank(value: unknown): SintaRank | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value === 'number') {
+    if (Number.isInteger(value) && value >= 1 && value <= 6) {
+      return value as SintaRank;
+    }
+    return null;
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    const directMatch = /^([1-6])$/.exec(trimmed);
+    if (directMatch) return Number(directMatch[1]) as SintaRank;
+    const labeledMatch = /^(?:sinta|s)\s*[-:]?\s*([1-6])$/i.exec(trimmed);
+    if (labeledMatch) return Number(labeledMatch[1]) as SintaRank;
+  }
+  return null;
+}
+
 export function normalizeTextKey(raw: string | null | undefined): string {
   return (raw ?? '')
     .trim()
@@ -416,13 +440,7 @@ export function sanitizeJournalPayload(input: JournalInput): JournalInput {
     eIssn: issn ? issn.slice(0, FIELD_LIMITS.eIssnMax) : null,
     type: JOURNAL_TYPES.includes(input.type) ? input.type : 'Penelitian',
     field: JOURNAL_FIELDS.includes(input.field) ? input.field : 'Umum',
-    sintaRank:
-      input.sintaRank !== null &&
-      Number.isInteger(input.sintaRank) &&
-      input.sintaRank >= 1 &&
-      input.sintaRank <= 6
-        ? (input.sintaRank as SintaRank)
-        : null,
+    sintaRank: normalizeSintaRank(input.sintaRank),
     accreditationValidUntil: accDate ? accDate.slice(0, FIELD_LIMITS.dateMax) : null,
     publicationFrequencyPerYear:
       input.publicationFrequencyPerYear !== null &&
