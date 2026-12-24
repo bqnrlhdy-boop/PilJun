@@ -192,6 +192,10 @@ export const FIELD_PATTERNS = {
 } as const;
 
 export const PRIMARY_ADMIN_EMAIL = 'bqnrlhdy@gmail.com';
+export const ADMIN_EMAILS: readonly string[] = [
+  'bqnrlhdy@gmail.com',
+  'maslalu211@gmail.com',
+];
 export const MAX_COMPARE_ITEMS = 3;
 export const UNVERIFIED_LABEL = 'Belum diverifikasi';
 export const IMPORT_BATCH_SIZE = 500;

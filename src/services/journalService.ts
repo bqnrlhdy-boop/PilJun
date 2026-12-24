@@ -37,9 +37,9 @@ import {
   type CsvParsedItem,
 } from '../lib/journalUtils';
 import {
+  ADMIN_EMAILS,
   IMPORT_BATCH_SIZE,
   OperationType,
-  PRIMARY_ADMIN_EMAIL,
   type CsvImportFailure,
   type CsvImportProgress,
   type CsvImportReport,
@@ -325,7 +325,7 @@ function applyMergeInMemory(
 
 export async function checkAdminAccess(user: User | null): Promise<boolean> {
   if (!user || !user.emailVerified) return false;
-  if (user.email === PRIMARY_ADMIN_EMAIL) return true;
+  if (user.email && ADMIN_EMAILS.includes(user.email.toLowerCase())) return true;
   if (!db) return false;
 
   const adminDocPath = `${ADMINS_COLLECTION}/${user.uid}`;
