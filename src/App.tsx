@@ -1,11 +1,4 @@
-import {
-  getRedirectResult,
-  onAuthStateChanged,
-  signInWithPopup,
-  signInWithRedirect,
-  signOut,
-  type User,
-} from 'firebase/auth';
+import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
 import {
   AlertTriangle,
   Bookmark,
@@ -29,9 +22,7 @@ import {
   firebaseInitError,
   getFirebaseUpgradeLink,
   googleProvider,
-  isInIframe,
   isQuotaExceededError,
-  shouldFallbackToRedirect,
   testConnection,
   type AuthErrorDetails,
 } from './lib/firebase';
@@ -63,27 +54,6 @@ import {
 type AppTab = 'catalog' | 'compare' | 'favorites';
 
 const FAVORITES_STORAGE_KEY = 'pjk_favorites_v1';
-const ADMIN_REDIRECT_FLAG_KEY = 'pjk_admin_redirect_pending';
-
-function setRedirectPendingFlag(active: boolean) {
-  try {
-    if (active) {
-      sessionStorage.setItem(ADMIN_REDIRECT_FLAG_KEY, '1');
-    } else {
-      sessionStorage.removeItem(ADMIN_REDIRECT_FLAG_KEY);
-    }
-  } catch {
-    // Ignore storage errors inside restricted iframes
-  }
-}
-
-function hasRedirectPendingFlag(): boolean {
-  try {
-    return sessionStorage.getItem(ADMIN_REDIRECT_FLAG_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
 
 interface ToastState {
   message: string;
@@ -227,52 +197,6 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!auth) return;
-    let active = true;
-    const pendingRedirect = hasRedirectPendingFlag();
-
-    getRedirectResult(auth)
-      .then(async (result) => {
-        if (!active) return;
-        if (result?.user) {
-          setRedirectPendingFlag(false);
-          setAuthError(null);
-          if (pendingRedirect && !isAdminLocation()) {
-            setSelectedJournalId(null);
-            setIsAdminRoute(true);
-            window.location.hash = '/admin';
-          }
-          setUser(result.user);
-          const adminOk = await checkAdminAccess(result.user);
-          if (!active) return;
-          setIsAdmin(adminOk);
-          setAuthReady(true);
-          notify(
-            adminOk
-              ? 'Berhasil masuk ke panel Admin.'
-              : 'Berhasil masuk ke akun Google.',
-            'success',
-          );
-        } else if (pendingRedirect) {
-          setRedirectPendingFlag(false);
-        }
-      })
-      .catch((error) => {
-        if (!active) return;
-        setRedirectPendingFlag(false);
-        const details = extractFirebaseAuthError(error);
-        console.error('Google redirect sign-in failed:', details.code, details.message, error);
-        setAuthError(details);
-        setAuthReady(true);
-        notify(`${details.summary} (${details.code}: ${details.message})`, 'error');
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [notify]);
-
-  useEffect(() => {
     if (!isAdminRoute) return;
     if (!auth) {
       setAuthReady(true);
@@ -338,53 +262,12 @@ export default function App() {
           : 'Berhasil masuk ke akun Google.',
         'success',
       );
-    } catch (popupError) {
-      const popupDetails = extractFirebaseAuthError(popupError);
-      console.error(
-        'Google popup sign-in failed:',
-        popupDetails.code,
-        popupDetails.message,
-        { inIframe: isInIframe(), error: popupError },
-      );
-
-      if (shouldFallbackToRedirect(popupDetails.code)) {
-        try {
-          setRedirectPendingFlag(true);
-          notify(
-            `Popup gagal (${popupDetails.code}). Mengalihkan ke metode login redirect Google...`,
-            'success',
-          );
-          await signInWithRedirect(auth, googleProvider);
-          return;
-        } catch (redirectError) {
-          setRedirectPendingFlag(false);
-          const redirectDetails = extractFirebaseAuthError(redirectError);
-          console.error(
-            'Google redirect fallback failed:',
-            redirectDetails.code,
-            redirectDetails.message,
-            redirectError,
-          );
-          setAuthError({
-            code: `${popupDetails.code} / ${redirectDetails.code}`,
-            message: `Popup: ${popupDetails.message} | Redirect: ${redirectDetails.message}`,
-            summary: redirectDetails.summary,
-          });
-          setAuthReady(true);
-          notify(
-            `${redirectDetails.summary} (${redirectDetails.code}: ${redirectDetails.message})`,
-            'error',
-          );
-          return;
-        }
-      }
-
-      setAuthError(popupDetails);
+    } catch (error) {
+      const details = extractFirebaseAuthError(error);
+      console.error('Google popup sign-in failed:', details.code, details.message, error);
+      setAuthError(details);
       setAuthReady(true);
-      notify(
-        `${popupDetails.summary} (${popupDetails.code}: ${popupDetails.message})`,
-        'error',
-      );
+      notify(`${details.summary} (${details.code})`, 'error');
     } finally {
       setSignInBusy(false);
     }
