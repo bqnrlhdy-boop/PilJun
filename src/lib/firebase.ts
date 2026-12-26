@@ -86,6 +86,79 @@ export function getFirebaseUpgradeLink(): string {
 
 let connectionTested = false;
 
+export interface AuthErrorDetails {
+  code: string;
+  message: string;
+  summary: string;
+}
+
+const AUTH_ERROR_SUMMARIES: Record<string, string> = {
+  'auth/popup-blocked': 'Popup login diblokir oleh browser.',
+  'auth/popup-closed-by-user': 'Jendela popup login ditutup sebelum proses selesai.',
+  'auth/cancelled-popup-request':
+    'Permintaan popup sebelumnya dibatalkan karena ada permintaan login lain.',
+  'auth/unauthorized-domain':
+    'Domain aplikasi ini belum diizinkan di Authorized Domains Firebase Authentication.',
+  'auth/operation-not-allowed':
+    'Metode login Google belum diaktifkan di Firebase Authentication.',
+  'auth/operation-not-supported-in-this-environment':
+    'Lingkungan browser atau iframe ini tidak mendukung popup login.',
+  'auth/network-request-failed':
+    'Koneksi jaringan gagal saat menghubungi layanan Firebase Authentication.',
+  'auth/invalid-api-key': 'API key Firebase tidak valid.',
+  'auth/user-disabled': 'Akun ini telah dinonaktifkan di Firebase Authentication.',
+  'auth/web-storage-unsupported':
+    'Penyimpanan browser (cookie/storage) diblokir sehingga sesi login tidak dapat disimpan.',
+  'auth/internal-error': 'Terjadi kesalahan internal pada layanan Firebase Authentication.',
+};
+
+const NON_REDIRECT_AUTH_CODES = new Set([
+  'auth/unauthorized-domain',
+  'auth/operation-not-allowed',
+  'auth/invalid-api-key',
+  'auth/app-not-authorized',
+  'auth/user-disabled',
+  'auth/network-request-failed',
+  'auth/internal-error',
+]);
+
+export function isInIframe(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
+export function extractFirebaseAuthError(error: unknown): AuthErrorDetails {
+  const errObj = error as { code?: unknown; message?: unknown } | null;
+  const code = typeof errObj?.code === 'string' && errObj.code ? errObj.code : 'auth/unknown';
+  const rawMessage =
+    typeof errObj?.message === 'string' && errObj.message
+      ? errObj.message
+      : error instanceof Error
+        ? error.message
+        : String(error);
+  const summary =
+    AUTH_ERROR_SUMMARIES[code] ?? 'Gagal masuk dengan akun Google karena error autentikasi.';
+  return { code, message: rawMessage, summary };
+}
+
+export function shouldFallbackToRedirect(code: string): boolean {
+  if (
+    code === 'auth/popup-blocked' ||
+    code === 'auth/popup-closed-by-user' ||
+    code === 'auth/operation-not-supported-in-this-environment'
+  ) {
+    return true;
+  }
+  if (NON_REDIRECT_AUTH_CODES.has(code)) {
+    return false;
+  }
+  return isInIframe();
+}
+
 export async function testConnection(): Promise<void> {
   if (connectionTested || !db) return;
   connectionTested = true;

@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { useRef, useState, type ChangeEvent } from 'react';
+import type { AuthErrorDetails } from '../lib/firebase';
 import {
   buildCsvTemplate,
   downloadTextFile,
@@ -54,6 +55,8 @@ interface AdminPanelProps {
   authReady: boolean;
   isAdmin: boolean;
   firebaseError?: string | null;
+  authError?: AuthErrorDetails | null;
+  signInBusy?: boolean;
   journals: JournalRecord[];
   onBackToCatalog: () => void;
   onSignIn: () => Promise<void>;
@@ -83,6 +86,8 @@ export function AdminPanel({
   authReady,
   isAdmin,
   firebaseError,
+  authError,
+  signInBusy = false,
   journals,
   onBackToCatalog,
   onSignIn,
@@ -158,12 +163,32 @@ export function AdminPanel({
               Hanya admin terverifikasi yang dapat menambah, mengubah, menghapus, serta mengimpor data jurnal ke Firebase Firestore.
             </p>
           </div>
+          {authError && (
+            <div
+              role="alert"
+              className="text-left p-4 rounded-lg border border-red-200 bg-red-50 text-red-950 space-y-1.5"
+            >
+              <div className="flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 text-red-700 shrink-0 mt-0.5" />
+                <div className="space-y-1 min-w-0">
+                  <p className="text-sm font-semibold">{authError.summary}</p>
+                  <p className="text-xs font-mono text-red-800 break-all">
+                    Kode: {authError.code}
+                  </p>
+                  <p className="text-xs text-red-900/90 break-words leading-relaxed">
+                    {authError.message}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
           <button
             type="button"
+            disabled={signInBusy}
             onClick={onSignIn}
-            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-[#13315c] hover:bg-[#0f2942] rounded-lg transition-colors cursor-pointer min-h-[44px]"
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-[#13315c] hover:bg-[#0f2942] disabled:opacity-60 rounded-lg transition-colors cursor-pointer min-h-[44px]"
           >
-            Masuk dengan Akun Google Admin
+            {signInBusy ? 'Menghubungkan ke Google...' : 'Masuk dengan Akun Google Admin'}
           </button>
         </div>
       </div>
